@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family 5-Min Challenge</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #22c55e; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 500px; margin-inline: auto; }
+    .card { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; }
+    h1, h2 { margin: 0 0 12px 0; font-size: 1.25rem; }
+    input, button { width: 100%; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 1rem; }
+    input { background: #334155; color: var(--text); }
+    button { background: var(--accent); color: #052e16; font-weight: bold; cursor: pointer; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; }
+    .row:last-child { border-bottom: none; }
+    .badge-paid { color: #4ade80; font-weight: bold; }
+    .badge-unpaid { color: #f87171; font-weight: bold; }
+    .hidden { display: none; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tabs button { flex: 1; background: #334155; color: var(--text); }
+    .tabs button.active { background: var(--accent); color: #052e16; }
+  </style>
+</head>
+<body>
+
+  <!-- Login View -->
+  <div id="auth-view" class="card">
+    <h1>Family Exercise Challenge</h1>
+    <p style="color: var(--muted); font-size: 0.9rem;">Private 4-player challenge (Nairobi Time).</p>
+    <input type="email" id="email" placeholder="Email" />
+    <input type="password" id="password" placeholder="Password" />
+    <button onclick="login()">Sign In</button>
+    <p id="auth-error" style="color:#f87171; font-size:0.85rem;"></p>
+  </div>
+
+  <!-- Main App View -->
+  <div id="app-view" class="hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h1 style="margin:0;">5-Min Challenge</h1>
+      <button class="secondary small" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- Log Workout -->
+    <div class="card">
+      <h2>Log Today's Workout (5 pts)</h2>
+      <p id="today-status" style="color:var(--muted); font-size:0.85rem; margin-top:-6px;"></p>
+      <input type="url" id="video-url" placeholder="Paste 5-min video link (YouTube/Drive/etc.)" />
+      <button onclick="logWorkout()" id="log-btn">Submit Today's Video</button>
+    </div>
+
+    <!-- Scoreboards -->
+    <div class="card">
+      <div class="tabs">
+        <button id="tab-week" class="active" onclick="switchBoard('week')">Weekly Board</button>
+        <button id="tab-month" onclick="switchBoard('month')">Monthly Board</button>
+      </div>
+      <div id="scoreboard"></div>
+    </div>
+
+    <!-- Payments (50 KSh) -->
+    <div class="card">
+      <h2>Payments (50 KSh per win)</h2>
+      <div id="payments-list"></div>
+    </div>
+  </div>
+
+<script>
+  const SUPABASE_URL = "https://rvosupzidovdoshyccee.supabase.co";
+  const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentUser = null;
+  let profiles = [];
+  let currentBoard = 'week';
+
+  function getNairobiDate() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
+  }
+
+  function getStartOfWeekNairobi() {
+    const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Nairobi' }));
+    const day = now.getDay(); // 0 = Sun, 1 = Mon
+    const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+    const monday = new Date(now.setDate(diff));
+    return monday.toISOString().split('T')[0];
+  }
+
+  function getStartOfMonthNairobi() {
+    const today = getNairobiDate();
+    return today.slice(0, 7) + '-01';
+  }
+
+  async function init() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+      currentUser = session.user;
+      document.getElementById('auth-view').classList.add('hidden');
+      document.getElementById('app-view').classList.remove('hidden');
+      await loadData();
+    }
+  }
+
+  async function login() {
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      document.getElementById('auth-error').textContent = error.message;
+    } else {
+      init();
+    }
+  }
+
+  async function logout() {
+    await sb.auth.signOut();
+    location.reload();
+  }
+
+  async function loadData() {
+    const { data: profs } = await sb.from('profiles').select('*');
+    profiles = profs || [];
+    await checkToday();
+    await loadScoreboard();
+    await loadPayments();
+  }
+
+  async function checkToday() {
+    const today = getNairobiDate();
+    const { data } = await sb.from('workout_logs')
+      .select('id')
+      .eq('user_id', currentUser.id)
+      .eq('log_date', today)
+      .maybeSingle();
+
+    const btn = document.getElementById('log-btn');
+    const status = document.getElementById('today-status');
+    if (data) {
+      btn.disabled = true;
+      btn.textContent = "Already Logged Today (5 pts)";
+      status.textContent = `Logged for ${today} (Nairobi time).`;
+    } else {
+      btn.disabled = false;
+      btn.textContent = "Submit Today's Video";
+      status.textContent = `Ready to log for ${today} (Nairobi time).`;
+    }
+  }
+
+  async function logWorkout() {
+    const url = document.getElementById('video-url').value.trim();
+    if (!url) return alert("Please paste a video link.");
+    const today = getNairobiDate();
+    const { error } = await sb.from('workout_logs').insert({
+      user_id: currentUser.id,
+      video_url: url,
+      points: 5,
+      log_date: today
+    });
+    if (error) return alert(error.message);
+    document.getElementById('video-url').value = '';
+    await loadData();
+  }
+
+  function switchBoard(type) {
+    currentBoard = type;
+    document.getElementById('tab-week').classList.toggle('active', type === 'week');
+    document.getElementById('tab-month').classList.toggle('active', type === 'month');
+    loadScoreboard();
+  }
+
+  async function loadScoreboard() {
+    const startDate = currentBoard === 'week' ? getStartOfWeekNairobi() : getStartOfMonthNairobi();
+    const { data: logs } = await sb.from('workout_logs')
+      .select('user_id, points')
+      .gte('log_date', startDate);
+
+    const totals = {};
+    profiles.forEach(p => totals[p.id] = 0);
+    (logs || []).forEach(l => totals[l.user_id] = (totals[l.user_id] || 0) + l.points);
+
+    const sorted = profiles
+      .map(p => ({ name: p.display_name, pts: totals[p.id] || 0 }))
+      .sort((a, b) => b.pts - a.pts);
+
+    document.getElementById('scoreboard').innerHTML = sorted
+      .map((row, i) => `<div class="row"><span>${i + 1}. ${row.name}</span><strong>${row.pts} pts</strong></div>`)
+      .join('');
+  }
+
+  async function loadPayments() {
+    const { data: payments } = await sb.from('payments').select('*').order('is_paid', { ascending: true });
+    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
+    const container = document.getElementById('payments-list');
+    if (!payments || payments.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">No debts recorded yet.</p>`;
+      return;
+    }
+    container.innerHTML = payments.map(pay => `
+      <div class="row">
+        <div>
+          <strong>${nameMap[pay.from_user_id]}</strong> → ${nameMap[pay.to_user_id]}
+          <div style="font-size:0.8rem; color:var(--muted);">${pay.period_label} • ${pay.amount_ksh} KSh</div>
+        </div>
+        <button class="small secondary" onclick="togglePaid('${pay.id}', ${!pay.is_paid})">
+          <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+        </button>
+      </div>
+    `).join('');
+  }
+
+  async function togglePaid(id, newStatus) {
+    await sb.from('payments').update({ is_paid: newStatus }).eq('id', id);
+    loadPayments();
+  }
+
+  init();
+</script>
+</body>
+</html>
+```[cite: 3]
