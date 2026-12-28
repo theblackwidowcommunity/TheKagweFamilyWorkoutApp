@@ -68,14 +68,14 @@
 
     <!-- Greeting + Random Quote -->
     <div id="greeting-banner" class="greeting-banner">
-      <strong>Hey there</strong> <span class="greeting-quote">Loading today's quote...</span>
+      <strong>Hey there:</strong> <span class="greeting-quote">Loading today's quote...</span>
     </div>
 
     <!-- Log Workout -->
     <div class="card">
       <h2>Log Today's Workout (5 pts)</h2>
       <p id="today-status" style="color:var(--muted); font-size:0.85rem; margin-top:-6px;"></p>
-      <input type="url" id="video-url" placeholder="Paste Google Drive or YouTube (Unlisted) link" />
+      <input type="url" id="video-url" placeholder="Paste Youtube (Unlisted) Link!" />
       <button onclick="logWorkout()" id="log-btn">Submit Today's Video</button>
     </div>
 
@@ -120,28 +120,13 @@
         <textarea id="mpesa-standalone-msg" placeholder="Paste M-Pesa confirmation SMS here..."></textarea>
         <button class="secondary" style="margin-bottom:0;" onclick="saveStandaloneMpesa()">Save M-Pesa Proof</button>
       </div>
-
-      <!-- Recent Logged M-Pesa Proofs (From -> To) -->
-      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #334155;">
-        <h3>Recent M-Pesa Proofs</h3>
-        <div id="payments-mpesa-feed" class="history-list"></div>
-      </div>
     </div>
 
-    <!-- Proof History (Tabbed: Videos / Payments) -->
+    <!-- Proof History (Title -> Search Proof -> Videos / Payments Tabs) -->
     <div class="card">
       <h2>Proof History</h2>
-      <div class="tabs">
-        <button id="proof-tab-videos" class="active" onclick="switchProofTab('videos')">Videos</button>
-        <button id="proof-tab-payments" onclick="switchProofTab('payments')">Payments</button>
-      </div>
-      <div class="col-box">
-        <div id="history-videos" class="history-list"></div>
-        <div id="history-payments" class="history-list hidden"></div>
-      </div>
 
-      <!-- Search & Filters under Proof History -->
-      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #334155;">
+      <div style="margin-bottom:14px;">
         <h3>Search Proof</h3>
         <div class="filter-grid">
           <input type="text" id="search-query" placeholder="Search name, M-Pesa code, month..." oninput="applyProofFilters()" style="margin-bottom:0;" />
@@ -153,6 +138,15 @@
           <input type="date" id="search-date" onchange="applyProofFilters()" style="margin-bottom:0;" />
           <button class="secondary small" onclick="clearProofFilters()">Clear</button>
         </div>
+      </div>
+
+      <div class="tabs">
+        <button id="proof-tab-videos" class="active" onclick="switchProofTab('videos')">Videos</button>
+        <button id="proof-tab-payments" onclick="switchProofTab('payments')">Payments</button>
+      </div>
+      <div class="col-box">
+        <div id="history-videos" class="history-list"></div>
+        <div id="history-payments" class="history-list hidden"></div>
       </div>
     </div>
   </div>
@@ -176,10 +170,10 @@
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const RANK_MEDALS = ['🥇', '🥈', '🥉', '🏅'];
   const FALLBACK_QUOTES = [
-    "discipline beats motivation every single time.",
-    "show up for the 5 minutes and let momentum do the rest.",
-    "small daily reps compound into an unfair advantage.",
-    "consistency is how ordinary days turn into results."
+    { quote: "discipline beats motivation every single time.", author: "unknown" },
+    { quote: "show up for the 5 minutes and let momentum do the rest.", author: "unknown" },
+    { quote: "small daily reps compound into an unfair advantage.", author: "unknown" },
+    { quote: "consistency is how ordinary days turn into results.", author: "unknown" }
   ];
 
   function getNairobiDate() {
@@ -215,7 +209,9 @@
       const res = await fetch(`https://dummyjson.com/quotes/random?t=${cacheBust}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (data && data.quote) return data.quote;
+        if (data && data.quote) {
+          return { quote: data.quote, author: (data.author || '').trim() || 'unknown' };
+        }
       }
     } catch (_) {}
 
@@ -223,18 +219,22 @@
       const res = await fetch(`https://zenquotes.io/api/random?t=${cacheBust}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data[0]?.q) return data[0].q;
+        if (Array.isArray(data) && data[0]?.q) {
+          const rawAuthor = (data[0].a || '').trim();
+          const author = !rawAuthor || rawAuthor.toLowerCase() === 'zenquotes.io' ? 'unknown' : rawAuthor;
+          return { quote: data[0].q, author };
+        }
       }
     } catch (_) {}
 
     return FALLBACK_QUOTES[Math.floor(Math.random() * FALLBACK_QUOTES.length)];
   }
 
-  function renderGreeting(quote) {
+  function renderGreeting({ quote, author }) {
     const me = profiles.find(p => p.id === currentUser?.id);
     const name = me?.display_name || currentUser?.email?.split('@')[0] || 'there';
     document.getElementById('greeting-banner').innerHTML =
-      `<strong>Hey ${escapeHtml(name)},</strong> <span class="greeting-quote">"${escapeHtml(quote)}"</span>`;
+      `<strong>Hey ${escapeHtml(name)}:</strong> <span class="greeting-quote">"${escapeHtml(quote)}" ~ ${escapeHtml(author || 'unknown')}</span>`;
   }
 
   async function init() {
@@ -471,7 +471,6 @@
     allMpesaProofs = proofs || [];
 
     renderPayments();
-    renderPaymentsMpesaFeed();
     applyProofFilters();
   }
 
@@ -516,26 +515,6 @@
             ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
           </div>
         `).join('');
-  }
-
-  function renderPaymentsMpesaFeed() {
-    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
-    const container = document.getElementById('payments-mpesa-feed');
-    if (allMpesaProofs.length === 0) {
-      container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No M-Pesa proofs logged yet.</p>`;
-      return;
-    }
-
-    container.innerHTML = allMpesaProofs.map(m => {
-      const fromName = nameMap[m.user_id] || 'Unknown';
-      const toName = nameMap[m.to_user_id] || 'Unknown';
-      return `
-        <div class="pay-item">
-          <div><strong>${escapeHtml(fromName)} → ${escapeHtml(toName)}</strong> • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span></div>
-          <div class="mpesa-box">${escapeHtml(m.mpesa_message)}</div>
-        </div>
-      `;
-    }).join('');
   }
 
   async function saveStandaloneMpesa() {
