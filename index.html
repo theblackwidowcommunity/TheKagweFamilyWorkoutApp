@@ -42,7 +42,9 @@
     .pay-item:last-child { border-bottom: none; }
     .mpesa-box { margin-top: 6px; padding: 8px; background: #1e293b; border-radius: 6px; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
-    .history-list { max-height: 280px; overflow-y: auto; }
+    .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
+    .greeting-banner { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 0.95rem; line-height: 1.45; }
+    .greeting-quote { color: var(--muted); font-style: italic; }
   </style>
 </head>
 <body>
@@ -59,9 +61,14 @@
 
   <!-- Main App View -->
   <div id="app-view" class="hidden">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
       <button class="secondary small" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- Greeting + Random Quote -->
+    <div id="greeting-banner" class="greeting-banner">
+      <strong>Hey there</strong> <span class="greeting-quote">Loading today's quote...</span>
     </div>
 
     <!-- Log Workout -->
@@ -157,6 +164,12 @@
   const LINE_COLORS = ['#22c55e', '#38bdf8', '#f59e0b', '#f472b6'];
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const RANK_MEDALS = ['🥇', '🥈', '🥉', '🏅'];
+  const FALLBACK_QUOTES = [
+    "discipline beats motivation every single time.",
+    "show up for the 5 minutes and let momentum do the rest.",
+    "small daily reps compound into an unfair advantage.",
+    "consistency is how ordinary days turn into results."
+  ];
 
   function getNairobiDate() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
@@ -185,13 +198,43 @@
     return LINE_COLORS[(idx >= 0 ? idx : 0) % LINE_COLORS.length];
   }
 
+  async function fetchRandomQuote() {
+    const cacheBust = Date.now();
+    try {
+      const res = await fetch(`https://dummyjson.com/quotes/random?t=${cacheBust}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.quote) return data.quote;
+      }
+    } catch (_) {}
+
+    try {
+      const res = await fetch(`https://zenquotes.io/api/random?t=${cacheBust}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data[0]?.q) return data[0].q;
+      }
+    } catch (_) {}
+
+    return FALLBACK_QUOTES[Math.floor(Math.random() * FALLBACK_QUOTES.length)];
+  }
+
+  function renderGreeting(quote) {
+    const me = profiles.find(p => p.id === currentUser?.id);
+    const name = me?.display_name || currentUser?.email?.split('@')[0] || 'there';
+    document.getElementById('greeting-banner').innerHTML =
+      `<strong>Hey ${escapeHtml(name)},</strong> <span class="greeting-quote">"${escapeHtml(quote)}"</span>`;
+  }
+
   async function init() {
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
       document.getElementById('auth-view').classList.add('hidden');
       document.getElementById('app-view').classList.remove('hidden');
+      const quotePromise = fetchRandomQuote();
       await loadData();
+      renderGreeting(await quotePromise);
     }
   }
 
@@ -373,8 +416,8 @@
   async function loadPaymentsAndHistory() {
     const [{ data: payments }, { data: logs }, { data: proofs }] = await Promise.all([
       sb.from('payments').select('*').order('is_paid', { ascending: true }),
-      sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(200),
-      sb.from('mpesa_proofs').select('*').order('created_at', { ascending: false }).limit(200)
+      sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(500),
+      sb.from('mpesa_proofs').select('*').order('created_at', { ascending: false }).limit(500)
     ]);
 
     allPayments = payments || [];
