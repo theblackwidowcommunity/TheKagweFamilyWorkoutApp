@@ -9,16 +9,16 @@
   <style>
     :root { --bg: #0f172a; --card: #1e293b; --accent: #22c55e; --text: #f8fafc; --muted: #94a3b8; --danger: #f87171; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 600px; margin-inline: auto; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 680px; margin-inline: auto; }
     .card { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; }
     h1, h2, h3 { margin: 0 0 12px 0; }
     h1 { font-size: 1.25rem; }
     h2 { font-size: 1.1rem; }
-    h3 { font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    h3 { font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     a { color: #38bdf8; text-decoration: none; }
     a:hover { text-decoration: underline; }
-    input, textarea, button { width: 100%; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 0.95rem; }
-    input, textarea { background: #334155; color: var(--text); }
+    input, select, textarea, button { width: 100%; padding: 11px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 0.95rem; }
+    input, select, textarea { background: #334155; color: var(--text); }
     textarea { resize: vertical; min-height: 70px; font-family: inherit; }
     button { background: var(--accent); color: #052e16; font-weight: bold; cursor: pointer; }
     button.secondary { background: #334155; color: var(--text); }
@@ -32,13 +32,17 @@
     .tabs button { flex: 1; background: #334155; color: var(--text); margin-bottom: 0; }
     .tabs button.active { background: var(--accent); color: #052e16; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 480px) { .two-col { grid-template-columns: 1fr; } }
+    .filter-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 8px; align-items: center; }
+    @media (max-width: 600px) {
+      .two-col { grid-template-columns: 1fr; }
+      .filter-grid { grid-template-columns: 1fr; }
+    }
     .col-box { background: #0f172a; padding: 12px; border-radius: 10px; border: 1px solid #334155; }
     .pay-item { padding: 10px 0; border-bottom: 1px solid #334155; font-size: 0.9rem; }
     .pay-item:last-child { border-bottom: none; }
     .mpesa-box { margin-top: 6px; padding: 8px; background: #1e293b; border-radius: 6px; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
-    .history-list { max-height: 260px; overflow-y: auto; }
+    .history-list { max-height: 280px; overflow-y: auto; }
   </style>
 </head>
 <body>
@@ -93,12 +97,44 @@
           <div id="prize-list"></div>
         </div>
       </div>
+
+      <!-- Standalone M-Pesa Proof Input -->
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #334155;">
+        <h3>Attach M-Pesa Message to a Payment</h3>
+        <select id="mpesa-payment-select"></select>
+        <textarea id="mpesa-standalone-msg" placeholder="Paste M-Pesa confirmation SMS here..."></textarea>
+        <button class="secondary" style="margin-bottom:0;" onclick="saveStandaloneMpesa()">Save M-Pesa Message</button>
+      </div>
     </div>
 
     <!-- Proof History -->
     <div class="card">
-      <h2>Proof History (Submitted Videos)</h2>
-      <div id="history-list" class="history-list"></div>
+      <h2>Proof History</h2>
+      <div class="two-col">
+        <div class="col-box">
+          <h3>Videos</h3>
+          <div id="history-videos" class="history-list"></div>
+        </div>
+        <div class="col-box">
+          <h3>Payments</h3>
+          <div id="history-payments" class="history-list"></div>
+        </div>
+      </div>
+
+      <!-- Search & Filters under Proof History -->
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #334155;">
+        <h3>Search Proof</h3>
+        <div class="filter-grid">
+          <input type="text" id="search-query" placeholder="Search name, M-Pesa code, month..." oninput="applyProofFilters()" style="margin-bottom:0;" />
+          <select id="search-type" onchange="applyProofFilters()" style="margin-bottom:0;">
+            <option value="all">All (Videos & Payments)</option>
+            <option value="videos">Videos</option>
+            <option value="payments">Payments</option>
+          </select>
+          <input type="date" id="search-date" onchange="applyProofFilters()" style="margin-bottom:0;" />
+          <button class="secondary small" onclick="clearProofFilters()">Clear</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -109,6 +145,8 @@
 
   let currentUser = null;
   let profiles = [];
+  let allLogs = [];
+  let allPayments = [];
   let currentBoard = 'week';
   let yearlyChartInstance = null;
 
@@ -168,8 +206,7 @@
     profiles = profs || [];
     await checkToday();
     await loadScoreboard();
-    await loadPayments();
-    await loadHistory();
+    await loadPaymentsAndHistory();
   }
 
   async function checkToday() {
@@ -285,77 +322,94 @@
     });
   }
 
-  async function loadHistory() {
-    const { data: logs } = await sb.from('workout_logs')
-      .select('user_id, video_url, log_date, points')
-      .order('log_date', { ascending: false })
-      .limit(50);
+  async function loadPaymentsAndHistory() {
+    const [{ data: payments }, { data: logs }] = await Promise.all([
+      sb.from('payments').select('*').order('is_paid', { ascending: true }),
+      sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(200)
+    ]);
 
-    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
-    const container = document.getElementById('history-list');
-    if (!logs || logs.length === 0) {
-      container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No videos logged yet.</p>`;
-      return;
-    }
+    allPayments = payments || [];
+    allLogs = logs || [];
 
-    container.innerHTML = logs.map(l => `
-      <div class="row">
-        <div>
-          <strong>${escapeHtml(nameMap[l.user_id] || 'Unknown')}</strong>
-          <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(l.log_date)} • ${l.points} pts</div>
-        </div>
-        <a href="${escapeHtml(l.video_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem; font-weight:bold;">View Video ↗</a>
-      </div>
-    `).join('');
+    renderPayments();
+    populatePaymentSelect();
+    applyProofFilters();
   }
 
-  async function loadPayments() {
-    const { data: payments } = await sb.from('payments').select('*').order('is_paid', { ascending: true });
+  function renderPayments() {
     const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
-    const all = payments || [];
-
-    const debts = all.filter(p => p.from_user_id === currentUser.id);
-    const prizes = all.filter(p => p.to_user_id === currentUser.id);
+    const debts = allPayments.filter(p => p.from_user_id === currentUser.id);
+    const prizes = allPayments.filter(p => p.to_user_id === currentUser.id);
 
     const debtContainer = document.getElementById('debt-list');
-    if (debts.length === 0) {
-      debtContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No debts owed.</p>`;
-    } else {
-      debtContainer.innerHTML = debts.map(pay => `
-        <div class="pay-item">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong>${escapeHtml(nameMap[pay.to_user_id])}</strong>
-            <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
-          </div>
-          <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
-          ${pay.is_paid ? `
-            ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
-          ` : `
-            <button class="small" style="width:100%;" onclick="toggleMpesaForm('${pay.id}')">Paid Winner</button>
-            <div id="mpesa-form-${pay.id}" class="hidden" style="margin-top:6px;">
-              <textarea id="mpesa-text-${pay.id}" placeholder="Paste M-Pesa confirmation message..."></textarea>
-              <button class="small" style="width:100%;" onclick="submitPaidWinner('${pay.id}')">Confirm & Save</button>
+    debtContainer.innerHTML = debts.length === 0
+      ? `<p style="color:var(--muted); font-size:0.85rem;">No debts owed.</p>`
+      : debts.map(pay => `
+          <div class="pay-item">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${escapeHtml(nameMap[pay.to_user_id])}</strong>
+              <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
             </div>
-          `}
-        </div>
-      `).join('');
-    }
+            <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
+            ${pay.is_paid
+              ? (pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : '')
+              : `
+                <button class="small" style="width:100%;" onclick="toggleMpesaForm('${pay.id}')">Paid Winner</button>
+                <div id="mpesa-form-${pay.id}" class="hidden" style="margin-top:6px;">
+                  <textarea id="mpesa-text-${pay.id}" placeholder="Paste M-Pesa confirmation message..."></textarea>
+                  <button class="small" style="width:100%;" onclick="submitPaidWinner('${pay.id}')">Confirm & Save</button>
+                </div>
+              `
+            }
+          </div>
+        `).join('');
 
     const prizeContainer = document.getElementById('prize-list');
-    if (prizes.length === 0) {
-      prizeContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No prizes owed yet.</p>`;
-    } else {
-      prizeContainer.innerHTML = prizes.map(pay => `
-        <div class="pay-item">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong>${escapeHtml(nameMap[pay.from_user_id])}</strong>
-            <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+    prizeContainer.innerHTML = prizes.length === 0
+      ? `<p style="color:var(--muted); font-size:0.85rem;">No prizes owed yet.</p>`
+      : prizes.map(pay => `
+          <div class="pay-item">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${escapeHtml(nameMap[pay.from_user_id])}</strong>
+              <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+            </div>
+            <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
+            ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
           </div>
-          <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
-          ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
-        </div>
-      `).join('');
+        `).join('');
+  }
+
+  function populatePaymentSelect() {
+    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
+    const select = document.getElementById('mpesa-payment-select');
+    if (allPayments.length === 0) {
+      select.innerHTML = `<option value="">No payment records yet</option>`;
+      return;
     }
+    select.innerHTML = allPayments.map(p => {
+      const fromName = nameMap[p.from_user_id] || 'Unknown';
+      const toName = nameMap[p.to_user_id] || 'Unknown';
+      return `<option value="${escapeHtml(p.id)}">${escapeHtml(fromName)} → ${escapeHtml(toName)} (${escapeHtml(p.period_label)} • ${p.amount_ksh} KSh)</option>`;
+    }).join('');
+  }
+
+  async function saveStandaloneMpesa() {
+    const id = document.getElementById('mpesa-payment-select').value;
+    const msg = document.getElementById('mpesa-standalone-msg').value.trim();
+    if (!id) return alert("No payment record selected.");
+    if (!msg) return alert("Please paste an M-Pesa confirmation message.");
+
+    const { error } = await sb.from('payments')
+      .update({
+        is_paid: true,
+        mpesa_message: msg,
+        paid_at: getNairobiDate()
+      })
+      .eq('id', id);
+
+    if (error) return alert(error.message);
+    document.getElementById('mpesa-standalone-msg').value = '';
+    await loadPaymentsAndHistory();
   }
 
   function toggleMpesaForm(id) {
@@ -366,10 +420,79 @@
     const msg = document.getElementById(`mpesa-text-${id}`).value.trim();
     if (!msg) return alert("Please paste the M-Pesa confirmation message first.");
     const { error } = await sb.from('payments')
-      .update({ is_paid: true, mpesa_message: msg })
+      .update({
+        is_paid: true,
+        mpesa_message: msg,
+        paid_at: getNairobiDate()
+      })
       .eq('id', id);
     if (error) return alert(error.message);
-    await loadPayments();
+    await loadPaymentsAndHistory();
+  }
+
+  function applyProofFilters() {
+    const q = document.getElementById('search-query').value.trim().toLowerCase();
+    const type = document.getElementById('search-type').value;
+    const dateFilter = document.getElementById('search-date').value;
+    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
+
+    const videoContainer = document.getElementById('history-videos');
+    const paymentContainer = document.getElementById('history-payments');
+
+    if (type === 'payments') {
+      videoContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">Hidden by filter (Payments only).</p>`;
+    } else {
+      const filteredVideos = allLogs.filter(l => {
+        const name = (nameMap[l.user_id] || '').toLowerCase();
+        const matchesDate = !dateFilter || l.log_date === dateFilter;
+        const matchesText = !q || name.includes(q) || (l.video_url || '').toLowerCase().includes(q) || (l.log_date || '').includes(q);
+        return matchesDate && matchesText;
+      });
+
+      videoContainer.innerHTML = filteredVideos.length === 0
+        ? `<p style="color:var(--muted); font-size:0.85rem;">No matching videos.</p>`
+        : filteredVideos.map(l => `
+            <div class="row">
+              <div>
+                <strong>${escapeHtml(nameMap[l.user_id] || 'Unknown')}</strong>
+                <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(l.log_date)} • ${l.points} pts</div>
+              </div>
+              <a href="${escapeHtml(l.video_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem; font-weight:bold;">View Video ↗</a>
+            </div>
+          `).join('');
+    }
+
+    if (type === 'videos') {
+      paymentContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">Hidden by filter (Videos only).</p>`;
+    } else {
+      const paymentProofs = allPayments.filter(p => p.mpesa_message || p.is_paid);
+      const filteredPayments = paymentProofs.filter(p => {
+        const fromName = (nameMap[p.from_user_id] || '').toLowerCase();
+        const toName = (nameMap[p.to_user_id] || '').toLowerCase();
+        const period = (p.period_label || '').toLowerCase();
+        const msg = (p.mpesa_message || '').toLowerCase();
+        const matchesDate = !dateFilter || p.paid_at === dateFilter || period.includes(dateFilter);
+        const matchesText = !q || fromName.includes(q) || toName.includes(q) || period.includes(q) || msg.includes(q);
+        return matchesDate && matchesText;
+      });
+
+      paymentContainer.innerHTML = filteredPayments.length === 0
+        ? `<p style="color:var(--muted); font-size:0.85rem;">No matching payment proofs.</p>`
+        : filteredPayments.map(p => `
+            <div class="pay-item">
+              <div><strong>${escapeHtml(nameMap[p.from_user_id])}</strong> → <strong>${escapeHtml(nameMap[p.to_user_id])}</strong></div>
+              <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)} • ${p.amount_ksh} KSh${p.paid_at ? ` • Paid ${escapeHtml(p.paid_at)}` : ''}</div>
+              ${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}
+            </div>
+          `).join('');
+    }
+  }
+
+  function clearProofFilters() {
+    document.getElementById('search-query').value = '';
+    document.getElementById('search-type').value = 'all';
+    document.getElementById('search-date').value = '';
+    applyProofFilters();
   }
 
   init();
