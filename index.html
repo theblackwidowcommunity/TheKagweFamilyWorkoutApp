@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Family 5-Min Challenge</title>
+  <title>The Kagwe's Workout App</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
@@ -15,6 +15,8 @@
     h1 { font-size: 1.25rem; }
     h2 { font-size: 1.1rem; }
     h3 { font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    a { color: #38bdf8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
     input, textarea, button { width: 100%; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 0.95rem; }
     input, textarea { background: #334155; color: var(--text); }
     textarea { resize: vertical; min-height: 70px; font-family: inherit; }
@@ -36,13 +38,14 @@
     .pay-item:last-child { border-bottom: none; }
     .mpesa-box { margin-top: 6px; padding: 8px; background: #1e293b; border-radius: 6px; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
+    .history-list { max-height: 260px; overflow-y: auto; }
   </style>
 </head>
 <body>
 
   <!-- Login View -->
   <div id="auth-view" class="card">
-    <h1>Family Exercise Challenge</h1>
+    <h1>The Kagwe's Workout App</h1>
     <p style="color: var(--muted); font-size: 0.9rem;">Private 4-player challenge (Nairobi Time).</p>
     <input type="email" id="email" placeholder="Email" />
     <input type="password" id="password" placeholder="Password" />
@@ -53,7 +56,7 @@
   <!-- Main App View -->
   <div id="app-view" class="hidden">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h1 style="margin:0;">5-Min Challenge</h1>
+      <h1 style="margin:0;">The Kagwe's Workout App</h1>
       <button class="secondary small" onclick="logout()">Logout</button>
     </div>
 
@@ -61,7 +64,7 @@
     <div class="card">
       <h2>Log Today's Workout (5 pts)</h2>
       <p id="today-status" style="color:var(--muted); font-size:0.85rem; margin-top:-6px;"></p>
-      <input type="url" id="video-url" placeholder="Paste 5-min video link (YouTube/Drive/etc.)" />
+      <input type="url" id="video-url" placeholder="Paste Google Drive or YouTube (Unlisted) link" />
       <button onclick="logWorkout()" id="log-btn">Submit Today's Video</button>
     </div>
 
@@ -69,10 +72,10 @@
     <div class="card">
       <div class="tabs">
         <button id="tab-week" class="active" onclick="switchBoard('week')">Weekly Board</button>
-        <button id="tab-month" onclick="switchBoard('month')">Monthly Board</button>
+        <button id="tab-year" onclick="switchBoard('year')">Yearly Board (Jan–Dec)</button>
       </div>
-      <div id="monthly-chart-wrap" class="chart-wrap hidden">
-        <canvas id="monthlyChart"></canvas>
+      <div id="yearly-chart-wrap" class="chart-wrap hidden">
+        <canvas id="yearlyChart"></canvas>
       </div>
       <div id="scoreboard"></div>
     </div>
@@ -91,6 +94,12 @@
         </div>
       </div>
     </div>
+
+    <!-- Proof History -->
+    <div class="card">
+      <h2>Proof History (Submitted Videos)</h2>
+      <div id="history-list" class="history-list"></div>
+    </div>
   </div>
 
 <script>
@@ -101,9 +110,10 @@
   let currentUser = null;
   let profiles = [];
   let currentBoard = 'week';
-  let monthlyChartInstance = null;
+  let yearlyChartInstance = null;
 
   const LINE_COLORS = ['#22c55e', '#38bdf8', '#f59e0b', '#f472b6'];
+  const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function getNairobiDate() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
@@ -117,8 +127,14 @@
     return monday.toISOString().split('T')[0];
   }
 
-  function getStartOfMonthNairobi() {
-    return getNairobiDate().slice(0, 7) + '-01';
+  function getStartOfYearNairobi() {
+    return getNairobiDate().slice(0, 4) + '-01-01';
+  }
+
+  function escapeHtml(str) {
+    return (str || '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
   }
 
   async function init() {
@@ -153,6 +169,7 @@
     await checkToday();
     await loadScoreboard();
     await loadPayments();
+    await loadHistory();
   }
 
   async function checkToday() {
@@ -194,13 +211,13 @@
   function switchBoard(type) {
     currentBoard = type;
     document.getElementById('tab-week').classList.toggle('active', type === 'week');
-    document.getElementById('tab-month').classList.toggle('active', type === 'month');
-    document.getElementById('monthly-chart-wrap').classList.toggle('hidden', type !== 'month');
+    document.getElementById('tab-year').classList.toggle('active', type === 'year');
+    document.getElementById('yearly-chart-wrap').classList.toggle('hidden', type !== 'year');
     loadScoreboard();
   }
 
   async function loadScoreboard() {
-    const startDate = currentBoard === 'week' ? getStartOfWeekNairobi() : getStartOfMonthNairobi();
+    const startDate = currentBoard === 'week' ? getStartOfWeekNairobi() : getStartOfYearNairobi();
     const { data: logs } = await sb.from('workout_logs')
       .select('user_id, points, log_date')
       .gte('log_date', startDate)
@@ -215,40 +232,33 @@
       .sort((a, b) => b.pts - a.pts);
 
     document.getElementById('scoreboard').innerHTML = sorted
-      .map((row, i) => `<div class="row"><span>${i + 1}. ${row.name}</span><strong>${row.pts} pts</strong></div>`)
+      .map((row, i) => `<div class="row"><span>${i + 1}. ${escapeHtml(row.name)}</span><strong>${row.pts} pts</strong></div>`)
       .join('');
 
-    if (currentBoard === 'month') {
-      renderMonthlyChart(logs || []);
+    if (currentBoard === 'year') {
+      renderYearlyChart(logs || []);
     }
   }
 
-  function renderMonthlyChart(logs) {
-    const todayStr = getNairobiDate();
-    const yearMonth = todayStr.slice(0, 7);
-    const currentDay = parseInt(todayStr.slice(8, 10), 10);
-
-    const labels = [];
-    const dates = [];
-    for (let d = 1; d <= currentDay; d++) {
-      const dd = String(d).padStart(2, '0');
-      labels.push(`Day ${d}`);
-      dates.push(`${yearMonth}-${dd}`);
-    }
-
+  function renderYearlyChart(logs) {
     const datasets = profiles.map((p, idx) => {
-      let runningTotal = 0;
-      const pointsByDate = {};
+      const monthlyTotals = Array(12).fill(0);
       logs.filter(l => l.user_id === p.id).forEach(l => {
-        pointsByDate[l.log_date] = (pointsByDate[l.log_date] || 0) + l.points;
+        const monthIndex = parseInt(l.log_date.slice(5, 7), 10) - 1;
+        if (monthIndex >= 0 && monthIndex < 12) {
+          monthlyTotals[monthIndex] += l.points;
+        }
       });
-      const data = dates.map(dt => {
-        runningTotal += (pointsByDate[dt] || 0);
+
+      let runningTotal = 0;
+      const cumulative = monthlyTotals.map(pts => {
+        runningTotal += pts;
         return runningTotal;
       });
+
       return {
         label: p.display_name,
-        data,
+        data: cumulative,
         borderColor: LINE_COLORS[idx % LINE_COLORS.length],
         backgroundColor: LINE_COLORS[idx % LINE_COLORS.length],
         tension: 0.2,
@@ -256,11 +266,11 @@
       };
     });
 
-    const ctx = document.getElementById('monthlyChart').getContext('2d');
-    if (monthlyChartInstance) monthlyChartInstance.destroy();
-    monthlyChartInstance = new Chart(ctx, {
+    const ctx = document.getElementById('yearlyChart').getContext('2d');
+    if (yearlyChartInstance) yearlyChartInstance.destroy();
+    yearlyChartInstance = new Chart(ctx, {
       type: 'line',
-      data: { labels, datasets },
+      data: { labels: MONTH_LABELS, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -275,10 +285,28 @@
     });
   }
 
-  function escapeHtml(str) {
-    return (str || '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
+  async function loadHistory() {
+    const { data: logs } = await sb.from('workout_logs')
+      .select('user_id, video_url, log_date, points')
+      .order('log_date', { ascending: false })
+      .limit(50);
+
+    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
+    const container = document.getElementById('history-list');
+    if (!logs || logs.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No videos logged yet.</p>`;
+      return;
+    }
+
+    container.innerHTML = logs.map(l => `
+      <div class="row">
+        <div>
+          <strong>${escapeHtml(nameMap[l.user_id] || 'Unknown')}</strong>
+          <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(l.log_date)} • ${l.points} pts</div>
+        </div>
+        <a href="${escapeHtml(l.video_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem; font-weight:bold;">View Video ↗</a>
+      </div>
+    `).join('');
   }
 
   async function loadPayments() {
