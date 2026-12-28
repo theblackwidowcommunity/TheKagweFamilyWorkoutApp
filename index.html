@@ -364,4 +364,186 @@
         },
         scales: {
           x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
-          y: { beginAtZero: true, ticks: { color: '#9
+          y: { beginAtZero: true, ticks: { color: '#94a3b8', stepSize: 5 }, grid: { color: '#334155' } }
+        }
+      }
+    });
+  }
+
+  async function loadPaymentsAndHistory() {
+    const [{ data: payments }, { data: logs }, { data: proofs }] = await Promise.all([
+      sb.from('payments').select('*').order('is_paid', { ascending: true }),
+      sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(200),
+      sb.from('mpesa_proofs').select('*').order('created_at', { ascending: false }).limit(200)
+    ]);
+
+    allPayments = payments || [];
+    allLogs = logs || [];
+    allMpesaProofs = proofs || [];
+
+    renderPayments();
+    applyProofFilters();
+  }
+
+  function renderPayments() {
+    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
+    const debts = allPayments.filter(p => p.from_user_id === currentUser.id);
+    const prizes = allPayments.filter(p => p.to_user_id === currentUser.id);
+
+    const debtContainer = document.getElementById('debt-list');
+    debtContainer.innerHTML = debts.length === 0
+      ? `<p style="color:var(--muted); font-size:0.85rem;">No debts owed.</p>`
+      : debts.map(pay => `
+          <div class="pay-item">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${escapeHtml(nameMap[pay.to_user_id])}</strong>
+              <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+            </div>
+            <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
+            ${pay.is_paid
+              ? (pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : '')
+              : `
+                <button class="small" style="width:100%;" onclick="toggleMpesaForm('${pay.id}')">Paid Winner</button>
+                <div id="mpesa-form-${pay.id}" class="hidden" style="margin-top:6px;">
+                  <textarea id="mpesa-text-${pay.id}" placeholder="Paste M-Pesa confirmation message..."></textarea>
+                  <button class="small" style="width:100%;" onclick="submitPaidWinner('${pay.id}')">Confirm & Save</button>
+                </div>
+              `
+            }
+          </div>
+        `).join('');
+
+    const prizeContainer = document.getElementById('prize-list');
+    prizeContainer.innerHTML = prizes.length === 0
+      ? `<p style="color:var(--muted); font-size:0.85rem;">No prizes owed yet.</p>`
+      : prizes.map(pay => `
+          <div class="pay-item">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${escapeHtml(nameMap[pay.from_user_id])}</strong>
+              <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+            </div>
+            <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
+            ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
+          </div>
+        `).join('');
+  }
+
+  async function saveStandaloneMpesa() {
+    const msg = document.getElementById('mpesa-standalone-msg').value.trim();
+    if (!msg) return alert("Please paste an M-Pesa confirmation message.");
+
+    const { error } = await sb.from('mpesa_proofs').insert({
+      user_id: currentUser.id,
+      mpesa_message: msg,
+      proof_date: getNairobiDate()
+    });
+
+    if (error) return alert(error.message);
+    document.getElementById('mpesa-standalone-msg').value = '';
+    await loadPaymentsAndHistory();
+  }
+
+  function toggleMpesaForm(id) {
+    document.getElementById(`mpesa-form-${id}`).classList.toggle('hidden');
+  }
+
+  async function submitPaidWinner(id) {
+    const msg = document.getElementById(`mpesa-text-${id}`).value.trim();
+    if (!msg) return alert("Please paste the M-Pesa confirmation message first.");
+    const { error } = await sb.from('payments')
+      .update({
+        is_paid: true,
+        mpesa_message: msg,
+        paid_at: getNairobiDate()
+      })
+      .eq('id', id);
+    if (error) return alert(error.message);
+    await loadPaymentsAndHistory();
+  }
+
+  function applyProofFilters() {
+    const q = document.getElementById('search-query').value.trim().toLowerCase();
+    const type = document.getElementById('search-type').value;
+    const dateFilter = document.getElementById('search-date').value;
+    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
+
+    const videoContainer = document.getElementById('history-videos');
+    const paymentContainer = document.getElementById('history-payments');
+
+    if (type === 'payments') {
+      videoContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">Hidden by filter (Payments only).</p>`;
+    } else {
+      const filteredVideos = allLogs.filter(l => {
+        const name = (nameMap[l.user_id] || '').toLowerCase();
+        const matchesDate = !dateFilter || l.log_date === dateFilter;
+        const matchesText = !q || name.includes(q) || (l.video_url || '').toLowerCase().includes(q) || (l.log_date || '').includes(q);
+        return matchesDate && matchesText;
+      });
+
+      videoContainer.innerHTML = filteredVideos.length === 0
+        ? `<p style="color:var(--muted); font-size:0.85rem;">No matching videos.</p>`
+        : filteredVideos.map(l => `
+            <div class="row">
+              <div>
+                <strong>${escapeHtml(nameMap[l.user_id] || 'Unknown')}</strong>
+                <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(l.log_date)} • ${l.points} pts</div>
+              </div>
+              <a href="${escapeHtml(l.video_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem; font-weight:bold;">View Video ↗</a>
+            </div>
+          `).join('');
+    }
+
+    if (type === 'videos') {
+      paymentContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">Hidden by filter (Videos only).</p>`;
+    } else {
+      const paymentProofs = [
+        ...allPayments
+          .filter(p => p.mpesa_message || p.is_paid)
+          .map(p => ({
+            kind: 'payment',
+            date: p.paid_at || '',
+            searchText: `${nameMap[p.from_user_id] || ''} ${nameMap[p.to_user_id] || ''} ${p.period_label || ''} ${p.mpesa_message || ''}`.toLowerCase(),
+            html: `
+              <div class="pay-item">
+                <div><strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')}</strong> → <strong>${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong></div>
+                <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)} • ${p.amount_ksh} KSh${p.paid_at ? ` • Paid ${escapeHtml(p.paid_at)}` : ''}</div>
+                ${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}
+              </div>
+            `
+          })),
+        ...allMpesaProofs.map(m => ({
+          kind: 'mpesa',
+          date: m.proof_date || '',
+          searchText: `${nameMap[m.user_id] || ''} ${m.proof_date || ''} ${m.mpesa_message || ''}`.toLowerCase(),
+          html: `
+            <div class="pay-item">
+              <div><strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')}</strong> • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date)}</span></div>
+              <div class="mpesa-box">${escapeHtml(m.mpesa_message)}</div>
+            </div>
+          `
+        }))
+      ];
+
+      const filteredPayments = paymentProofs.filter(item => {
+        const matchesDate = !dateFilter || item.date === dateFilter || item.searchText.includes(dateFilter);
+        const matchesText = !q || item.searchText.includes(q);
+        return matchesDate && matchesText;
+      });
+
+      paymentContainer.innerHTML = filteredPayments.length === 0
+        ? `<p style="color:var(--muted); font-size:0.85rem;">No matching payment proofs.</p>`
+        : filteredPayments.map(item => item.html).join('');
+    }
+  }
+
+  function clearProofFilters() {
+    document.getElementById('search-query').value = '';
+    document.getElementById('search-type').value = 'all';
+    document.getElementById('search-date').value = '';
+    applyProofFilters();
+  }
+
+  init();
+</script>
+</body>
+</html>
