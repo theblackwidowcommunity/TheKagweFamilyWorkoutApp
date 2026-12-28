@@ -5,25 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Family 5-Min Challenge</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --accent: #22c55e; --text: #f8fafc; --muted: #94a3b8; }
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #22c55e; --text: #f8fafc; --muted: #94a3b8; --danger: #f87171; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 500px; margin-inline: auto; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 600px; margin-inline: auto; }
     .card { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; }
-    h1, h2 { margin: 0 0 12px 0; font-size: 1.25rem; }
-    input, button { width: 100%; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 1rem; }
-    input { background: #334155; color: var(--text); }
+    h1, h2, h3 { margin: 0 0 12px 0; }
+    h1 { font-size: 1.25rem; }
+    h2 { font-size: 1.1rem; }
+    h3 { font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    input, textarea, button { width: 100%; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 0.95rem; }
+    input, textarea { background: #334155; color: var(--text); }
+    textarea { resize: vertical; min-height: 70px; font-family: inherit; }
     button { background: var(--accent); color: #052e16; font-weight: bold; cursor: pointer; }
     button.secondary { background: #334155; color: var(--text); }
     button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
-    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; gap: 8px; }
     .row:last-child { border-bottom: none; }
-    .badge-paid { color: #4ade80; font-weight: bold; }
-    .badge-unpaid { color: #f87171; font-weight: bold; }
+    .badge-paid { color: #4ade80; font-weight: bold; font-size: 0.8rem; }
+    .badge-unpaid { color: var(--danger); font-weight: bold; font-size: 0.8rem; }
     .hidden { display: none; }
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    .tabs button { flex: 1; background: #334155; color: var(--text); }
+    .tabs button { flex: 1; background: #334155; color: var(--text); margin-bottom: 0; }
     .tabs button.active { background: var(--accent); color: #052e16; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 480px) { .two-col { grid-template-columns: 1fr; } }
+    .col-box { background: #0f172a; padding: 12px; border-radius: 10px; border: 1px solid #334155; }
+    .pay-item { padding: 10px 0; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+    .pay-item:last-child { border-bottom: none; }
+    .mpesa-box { margin-top: 6px; padding: 8px; background: #1e293b; border-radius: 6px; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
+    .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -35,7 +47,7 @@
     <input type="email" id="email" placeholder="Email" />
     <input type="password" id="password" placeholder="Password" />
     <button onclick="login()">Sign In</button>
-    <p id="auth-error" style="color:#f87171; font-size:0.85rem;"></p>
+    <p id="auth-error" style="color:var(--danger); font-size:0.85rem;"></p>
   </div>
 
   <!-- Main App View -->
@@ -59,13 +71,25 @@
         <button id="tab-week" class="active" onclick="switchBoard('week')">Weekly Board</button>
         <button id="tab-month" onclick="switchBoard('month')">Monthly Board</button>
       </div>
+      <div id="monthly-chart-wrap" class="chart-wrap hidden">
+        <canvas id="monthlyChart"></canvas>
+      </div>
       <div id="scoreboard"></div>
     </div>
 
-    <!-- Payments (50 KSh) -->
+    <!-- Payments: 2 Columns (Debt & Prize) -->
     <div class="card">
       <h2>Payments (50 KSh per win)</h2>
-      <div id="payments-list"></div>
+      <div class="two-col">
+        <div class="col-box">
+          <h3>Debt (You Owe)</h3>
+          <div id="debt-list"></div>
+        </div>
+        <div class="col-box">
+          <h3>Prize (Owed to You)</h3>
+          <div id="prize-list"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -77,6 +101,9 @@
   let currentUser = null;
   let profiles = [];
   let currentBoard = 'week';
+  let monthlyChartInstance = null;
+
+  const LINE_COLORS = ['#22c55e', '#38bdf8', '#f59e0b', '#f472b6'];
 
   function getNairobiDate() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
@@ -84,15 +111,14 @@
 
   function getStartOfWeekNairobi() {
     const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Nairobi' }));
-    const day = now.getDay(); // 0 = Sun, 1 = Mon
+    const day = now.getDay();
     const diff = now.getDate() - day + (day === 0 ? -6 : 1);
     const monday = new Date(now.setDate(diff));
     return monday.toISOString().split('T')[0];
   }
 
   function getStartOfMonthNairobi() {
-    const today = getNairobiDate();
-    return today.slice(0, 7) + '-01';
+    return getNairobiDate().slice(0, 7) + '-01';
   }
 
   async function init() {
@@ -122,7 +148,7 @@
   }
 
   async function loadData() {
-    const { data: profs } = await sb.from('profiles').select('*');
+    const { data: profs } = await sb.from('profiles').select('*').order('display_name');
     profiles = profs || [];
     await checkToday();
     await loadScoreboard();
@@ -169,14 +195,16 @@
     currentBoard = type;
     document.getElementById('tab-week').classList.toggle('active', type === 'week');
     document.getElementById('tab-month').classList.toggle('active', type === 'month');
+    document.getElementById('monthly-chart-wrap').classList.toggle('hidden', type !== 'month');
     loadScoreboard();
   }
 
   async function loadScoreboard() {
     const startDate = currentBoard === 'week' ? getStartOfWeekNairobi() : getStartOfMonthNairobi();
     const { data: logs } = await sb.from('workout_logs')
-      .select('user_id, points')
-      .gte('log_date', startDate);
+      .select('user_id, points, log_date')
+      .gte('log_date', startDate)
+      .order('log_date', { ascending: true });
 
     const totals = {};
     profiles.forEach(p => totals[p.id] = 0);
@@ -189,32 +217,131 @@
     document.getElementById('scoreboard').innerHTML = sorted
       .map((row, i) => `<div class="row"><span>${i + 1}. ${row.name}</span><strong>${row.pts} pts</strong></div>`)
       .join('');
+
+    if (currentBoard === 'month') {
+      renderMonthlyChart(logs || []);
+    }
+  }
+
+  function renderMonthlyChart(logs) {
+    const todayStr = getNairobiDate();
+    const yearMonth = todayStr.slice(0, 7);
+    const currentDay = parseInt(todayStr.slice(8, 10), 10);
+
+    const labels = [];
+    const dates = [];
+    for (let d = 1; d <= currentDay; d++) {
+      const dd = String(d).padStart(2, '0');
+      labels.push(`Day ${d}`);
+      dates.push(`${yearMonth}-${dd}`);
+    }
+
+    const datasets = profiles.map((p, idx) => {
+      let runningTotal = 0;
+      const pointsByDate = {};
+      logs.filter(l => l.user_id === p.id).forEach(l => {
+        pointsByDate[l.log_date] = (pointsByDate[l.log_date] || 0) + l.points;
+      });
+      const data = dates.map(dt => {
+        runningTotal += (pointsByDate[dt] || 0);
+        return runningTotal;
+      });
+      return {
+        label: p.display_name,
+        data,
+        borderColor: LINE_COLORS[idx % LINE_COLORS.length],
+        backgroundColor: LINE_COLORS[idx % LINE_COLORS.length],
+        tension: 0.2,
+        fill: false
+      };
+    });
+
+    const ctx = document.getElementById('monthlyChart').getContext('2d');
+    if (monthlyChartInstance) monthlyChartInstance.destroy();
+    monthlyChartInstance = new Chart(ctx, {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#f8fafc', boxWidth: 12 } }
+        },
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
+          y: { beginAtZero: true, ticks: { color: '#94a3b8', stepSize: 5 }, grid: { color: '#334155' } }
+        }
+      }
+    });
+  }
+
+  function escapeHtml(str) {
+    return (str || '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
   }
 
   async function loadPayments() {
     const { data: payments } = await sb.from('payments').select('*').order('is_paid', { ascending: true });
     const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
-    const container = document.getElementById('payments-list');
-    if (!payments || payments.length === 0) {
-      container.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">No debts recorded yet.</p>`;
-      return;
-    }
-    container.innerHTML = payments.map(pay => `
-      <div class="row">
-        <div>
-          <strong>${nameMap[pay.from_user_id]}</strong> → ${nameMap[pay.to_user_id]}
-          <div style="font-size:0.8rem; color:var(--muted);">${pay.period_label} • ${pay.amount_ksh} KSh</div>
+    const all = payments || [];
+
+    const debts = all.filter(p => p.from_user_id === currentUser.id);
+    const prizes = all.filter(p => p.to_user_id === currentUser.id);
+
+    const debtContainer = document.getElementById('debt-list');
+    if (debts.length === 0) {
+      debtContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No debts owed.</p>`;
+    } else {
+      debtContainer.innerHTML = debts.map(pay => `
+        <div class="pay-item">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${escapeHtml(nameMap[pay.to_user_id])}</strong>
+            <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+          </div>
+          <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
+          ${pay.is_paid ? `
+            ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
+          ` : `
+            <button class="small" style="width:100%;" onclick="toggleMpesaForm('${pay.id}')">Paid Winner</button>
+            <div id="mpesa-form-${pay.id}" class="hidden" style="margin-top:6px;">
+              <textarea id="mpesa-text-${pay.id}" placeholder="Paste M-Pesa confirmation message..."></textarea>
+              <button class="small" style="width:100%;" onclick="submitPaidWinner('${pay.id}')">Confirm & Save</button>
+            </div>
+          `}
         </div>
-        <button class="small secondary" onclick="togglePaid('${pay.id}', ${!pay.is_paid})">
-          <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
-        </button>
-      </div>
-    `).join('');
+      `).join('');
+    }
+
+    const prizeContainer = document.getElementById('prize-list');
+    if (prizes.length === 0) {
+      prizeContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No prizes owed yet.</p>`;
+    } else {
+      prizeContainer.innerHTML = prizes.map(pay => `
+        <div class="pay-item">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${escapeHtml(nameMap[pay.from_user_id])}</strong>
+            <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
+          </div>
+          <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
+          ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
+        </div>
+      `).join('');
+    }
   }
 
-  async function togglePaid(id, newStatus) {
-    await sb.from('payments').update({ is_paid: newStatus }).eq('id', id);
-    loadPayments();
+  function toggleMpesaForm(id) {
+    document.getElementById(`mpesa-form-${id}`).classList.toggle('hidden');
+  }
+
+  async function submitPaidWinner(id) {
+    const msg = document.getElementById(`mpesa-text-${id}`).value.trim();
+    if (!msg) return alert("Please paste the M-Pesa confirmation message first.");
+    const { error } = await sb.from('payments')
+      .update({ is_paid: true, mpesa_message: msg })
+      .eq('id', id);
+    if (error) return alert(error.message);
+    await loadPayments();
   }
 
   init();
