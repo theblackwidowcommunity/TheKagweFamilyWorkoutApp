@@ -85,7 +85,7 @@
     .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.95rem; line-height: 1.45; }
     .greeting-quote { color: var(--muted); font-style: italic; }
     .goals-trigger-wrap { margin-bottom: 16px; }
-    .goals-trigger-wrap button { margin-bottom: 0; letter-spacing: 0.04em; }
+    .goals-trigger-wrap button { margin-bottom: 0; letter-spacing: 0.04em; background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
     /* Fixed-size Family Meeting Tasks / Monthly Goals Modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
@@ -94,9 +94,13 @@
     .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
     .modal-top-title { text-align: center; margin: 0 28px 10px 28px; font-size: 1.05rem; letter-spacing: 0.06em; color: var(--text); }
     .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px 0; }
-    .role-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
-    .role-label { font-size: 0.72rem; font-weight: bold; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
-    .role-input { width: 100%; margin: 0; padding: 6px 8px; font-size: 0.9rem; font-weight: bold; text-align: center; border-radius: 6px; }
+    .role-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .role-info { min-width: 0; text-align: left; }
+    .role-label { font-size: 0.72rem; font-weight: bold; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+    .role-name { font-size: 0.95rem; font-weight: bold; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .role-votes { font-size: 0.7rem; color: var(--muted); }
+    .role-next-btn { width: 36px; height: 36px; flex-shrink: 0; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+    .role-next-btn.voted { background: var(--paid); border-color: var(--paid); color: #FFF4D2; }
     .goals-title { text-align: center; margin: 2px 0 6px 0; font-size: 1.1rem; letter-spacing: 0.06em; color: var(--text); }
     .goals-reminder { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0; line-height: 1.35; }
     .goals-add-row { display: flex; gap: 8px; margin-bottom: 10px; flex-shrink: 0; }
@@ -144,7 +148,7 @@
 
     <!-- Family Meeting Tasks Button -->
     <div class="goals-trigger-wrap">
-      <button class="secondary" onclick="openGoalsModal()">~ FAMILY MEETING TASKS ~</button>
+      <button onclick="openGoalsModal()">~ FAMILY MEETING TASKS ~</button>
     </div>
 
     <!-- Log Workout -->
@@ -249,12 +253,20 @@
 
       <div class="meeting-roles">
         <div class="role-block">
-          <div class="role-label">ACTIVITY</div>
-          <input type="text" id="role-activity" class="role-input" placeholder="{name}" oninput="saveMeetingRoles()" />
+          <div class="role-info">
+            <div class="role-label">ACTIVITY</div>
+            <div id="role-activity-name" class="role-name">Mum</div>
+            <div id="role-activity-votes" class="role-votes">0/4 voted</div>
+          </div>
+          <button type="button" id="role-activity-btn" class="role-next-btn" title="Vote to advance Activity (all 4 accounts required)" onclick="voteAdvanceRole('activity')">→</button>
         </div>
         <div class="role-block">
-          <div class="role-label">PRAYER</div>
-          <input type="text" id="role-prayer" class="role-input" placeholder="{name}" oninput="saveMeetingRoles()" />
+          <div class="role-info">
+            <div class="role-label">PRAYER</div>
+            <div id="role-prayer-name" class="role-name">Mum</div>
+            <div id="role-prayer-votes" class="role-votes">0/4 voted</div>
+          </div>
+          <button type="button" id="role-prayer-btn" class="role-next-btn" title="Vote to advance Prayer (all 4 accounts required)" onclick="voteAdvanceRole('prayer')">→</button>
         </div>
       </div>
 
@@ -286,7 +298,14 @@
   let yearlyChartInstance = null;
   let editingGoalId = null;
 
-  const LINE_COLORS = ['#EE7022', '#FFC15C', '#16A34A', '#2563EB'];
+  const ROLE_ROTATION = ['Mum', 'Dad', 'Njoki', 'Shiro'];
+  let meetingRoles = {
+    activity: { rotation: [...ROLE_ROTATION], current_index: 0, voted_user_ids: [] },
+    prayer: { rotation: [...ROLE_ROTATION], current_index: 0, voted_user_ids: [] }
+  };
+
+  // Mum is grey (#6B7280) so she stays visible in light mode
+  const LINE_COLORS = ['#EE7022', '#6B7280', '#16A34A', '#2563EB'];
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const RANK_MEDALS = ['🥇', '🥈', '🥉', '🏅'];
   const FALLBACK_QUOTES = [
@@ -355,8 +374,109 @@
   }
 
   function getProfileColor(userId) {
+    const profile = profiles.find(p => p.id === userId);
+    if (profile && (profile.display_name || '').trim().toLowerCase() === 'mum') {
+      return '#6B7280';
+    }
     const idx = profiles.findIndex(p => p.id === userId);
     return LINE_COLORS[(idx >= 0 ? idx : 0) % LINE_COLORS.length];
+  }
+
+  /* Shared Activity & Prayer Rotation (4-account consensus) */
+  function loadLocalMeetingRoles() {
+    try {
+      const raw = localStorage.getItem('kagwe_shared_meeting_roles');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      ['activity', 'prayer'].forEach(key => {
+        if (parsed[key]) {
+          meetingRoles[key] = {
+            rotation: Array.isArray(parsed[key].rotation) && parsed[key].rotation.length ? parsed[key].rotation : [...ROLE_ROTATION],
+            current_index: Number(parsed[key].current_index) || 0,
+            voted_user_ids: Array.isArray(parsed[key].voted_user_ids) ? parsed[key].voted_user_ids : []
+          };
+        }
+      });
+    } catch (_) {}
+  }
+
+  function saveLocalMeetingRoles() {
+    localStorage.setItem('kagwe_shared_meeting_roles', JSON.stringify(meetingRoles));
+  }
+
+  async function fetchMeetingRoles() {
+    loadLocalMeetingRoles();
+    try {
+      const { data, error } = await sb.from('family_meeting_roles').select('*');
+      if (!error && Array.isArray(data) && data.length > 0) {
+        data.forEach(row => {
+          if (row.role_key === 'activity' || row.role_key === 'prayer') {
+            meetingRoles[row.role_key] = {
+              rotation: Array.isArray(row.rotation) && row.rotation.length ? row.rotation : [...ROLE_ROTATION],
+              current_index: Number(row.current_index) || 0,
+              voted_user_ids: Array.isArray(row.voted_user_ids) ? row.voted_user_ids : []
+            };
+          }
+        });
+        saveLocalMeetingRoles();
+      }
+    } catch (_) {}
+    renderMeetingRoles();
+  }
+
+  function renderMeetingRoles() {
+    const requiredVotes = Math.max(4, profiles.length || 4);
+    ['activity', 'prayer'].forEach(key => {
+      const role = meetingRoles[key];
+      const rot = role.rotation || ROLE_ROTATION;
+      const currentName = rot[role.current_index % rot.length] || 'Mum';
+      const votes = Array.isArray(role.voted_user_ids) ? role.voted_user_ids : [];
+      const hasVoted = currentUser ? votes.includes(currentUser.id) : false;
+
+      document.getElementById(`role-${key}-name`).textContent = currentName;
+      document.getElementById(`role-${key}-votes`).textContent = `${votes.length}/${requiredVotes} voted`;
+      const btn = document.getElementById(`role-${key}-btn`);
+      btn.classList.toggle('voted', hasVoted);
+      btn.title = hasVoted
+        ? `You voted (${votes.length}/${requiredVotes}). Waiting for all 4 accounts.`
+        : `Click to vote to advance (${votes.length}/${requiredVotes}).`;
+    });
+  }
+
+  async function voteAdvanceRole(key) {
+    if (!currentUser) return;
+    await fetchMeetingRoles();
+
+    const role = meetingRoles[key];
+    const votes = new Set(Array.isArray(role.voted_user_ids) ? role.voted_user_ids : []);
+    votes.add(currentUser.id);
+
+    const requiredVotes = Math.max(4, profiles.length || 4);
+    let nextIndex = Number(role.current_index) || 0;
+    let nextVotes = Array.from(votes);
+
+    if (nextVotes.length >= requiredVotes) {
+      nextIndex = (nextIndex + 1) % role.rotation.length;
+      nextVotes = [];
+    }
+
+    meetingRoles[key] = {
+      ...role,
+      current_index: nextIndex,
+      voted_user_ids: nextVotes
+    };
+    saveLocalMeetingRoles();
+    renderMeetingRoles();
+
+    try {
+      await sb.from('family_meeting_roles').upsert({
+        role_key: key,
+        rotation: role.rotation,
+        current_index: nextIndex,
+        voted_user_ids: nextVotes,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'role_key' });
+    } catch (_) {}
   }
 
   /* Family Meeting Tasks / Monthly Goals Helpers */
@@ -364,31 +484,6 @@
     const monthKey = getNairobiDate().slice(0, 7);
     const userKey = currentUser?.id || 'guest';
     return `kagwe_goals_${userKey}_${monthKey}`;
-  }
-
-  function getRolesStorageKey() {
-    const monthKey = getNairobiDate().slice(0, 7);
-    return `kagwe_meeting_roles_${monthKey}`;
-  }
-
-  function loadMeetingRoles() {
-    try {
-      const raw = localStorage.getItem(getRolesStorageKey());
-      const parsed = raw ? JSON.parse(raw) : {};
-      document.getElementById('role-activity').value = parsed.activity || '';
-      document.getElementById('role-prayer').value = parsed.prayer || '';
-    } catch (_) {
-      document.getElementById('role-activity').value = '';
-      document.getElementById('role-prayer').value = '';
-    }
-  }
-
-  function saveMeetingRoles() {
-    const data = {
-      activity: document.getElementById('role-activity').value.trim(),
-      prayer: document.getElementById('role-prayer').value.trim()
-    };
-    localStorage.setItem(getRolesStorageKey(), JSON.stringify(data));
   }
 
   function loadMonthlyGoals() {
@@ -414,13 +509,14 @@
     return Math.max(0, Math.floor((todayUtc - createdUtc) / 86400000));
   }
 
-  function openGoalsModal() {
+  async function openGoalsModal() {
     editingGoalId = null;
-    loadMeetingRoles();
     document.getElementById('goals-modal-title').textContent = `~ ${getMonthNameFromKey(getNairobiDate().slice(0, 7))} GOALS ~`;
+    renderMeetingRoles();
     renderMonthlyGoals();
     document.getElementById('goals-modal-backdrop').classList.remove('hidden');
     document.getElementById('new-goal-input').focus();
+    await fetchMeetingRoles();
   }
 
   function closeGoalsModal() {
@@ -595,6 +691,7 @@
     await checkToday();
     await loadScoreboard();
     await loadPaymentsAndHistory();
+    await fetchMeetingRoles();
   }
 
   function populateRecipientSelect() {
@@ -797,11 +894,15 @@
         return runningTotal;
       });
 
+      const color = (p.display_name || '').trim().toLowerCase() === 'mum'
+        ? '#6B7280'
+        : LINE_COLORS[idx % LINE_COLORS.length];
+
       return {
         label: p.display_name,
         data: cumulative,
-        borderColor: LINE_COLORS[idx % LINE_COLORS.length],
-        backgroundColor: LINE_COLORS[idx % LINE_COLORS.length],
+        borderColor: color,
+        backgroundColor: color,
         tension: 0.2,
         fill: false
       };
@@ -855,12 +956,11 @@
       .sort((a, b) => b.pts - a.pts);
 
     const firstPlaceId = ranked[0]?.id || null;
-    const rawOwed = {}; // rawOwed[fromId][toId] = positive amount
+    const rawOwed = {};
     profiles.forEach(p => { rawOwed[p.id] = {}; });
 
     if (!firstPlaceId) return rawOwed;
 
-    // Non-#1 players owe #1 based on monthly points threshold (<20 -> 100, >20 -> 50)
     profiles.forEach(p => {
       if (p.id === firstPlaceId) return;
       const pts = pointsByUser[p.id] || 0;
@@ -868,7 +968,6 @@
       rawOwed[p.id][firstPlaceId] = penalty;
     });
 
-    // Also incorporate any explicit DB payments in this month
     allPayments.forEach(pay => {
       if (!pay.is_paid && (pay.period_label || '').includes(monthKey) && pay.from_user_id && pay.to_user_id) {
         const amt = Number(pay.amount_ksh) || 0;
@@ -1131,9 +1230,6 @@
       }))
     ];
 
-    // Inverted semantics:
-    // payments_to   => matches second name after arrow (toName)
-    // payments_from => matches first name before arrow (fromName)
     const filteredPayments = paymentProofs.filter(item => {
       const matchesDate = !dateFilter || item.date === dateFilter || item.extraText.includes(dateFilter);
       if (!matchesDate) return false;
