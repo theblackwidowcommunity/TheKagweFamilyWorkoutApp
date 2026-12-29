@@ -84,7 +84,9 @@
     .yearly-legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; }
     .yearly-legend-item { display: inline-flex; align-items: center; gap: 6px; }
     .yearly-legend-swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-    .yearly-scroll-wrap { width: 100%; overflow-x: auto; overflow-y: hidden; margin-bottom: 12px; padding-bottom: 6px; }
+    .yearly-chart-shell { display: flex; align-items: stretch; width: 100%; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .yearly-y-axis-wrap { position: relative; width: 52px; flex-shrink: 0; height: 275px; background: var(--surface); border-right: 1px solid var(--border); z-index: 2; }
+    .yearly-scroll-wrap { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; }
     .yearly-scroll-inner { position: relative; height: 275px; min-width: 100%; }
     .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
     .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.95rem; line-height: 1.45; }
@@ -200,9 +202,14 @@
       </div>
       <div id="yearly-board-wrap" class="hidden">
         <div id="yearly-legend" class="yearly-legend"></div>
-        <div id="yearly-chart-wrap" class="yearly-scroll-wrap">
-          <div id="yearly-chart-inner" class="yearly-scroll-inner">
-            <canvas id="yearlyChart"></canvas>
+        <div class="yearly-chart-shell">
+          <div class="yearly-y-axis-wrap">
+            <canvas id="yearlyYAxisChart"></canvas>
+          </div>
+          <div id="yearly-chart-wrap" class="yearly-scroll-wrap">
+            <div id="yearly-chart-inner" class="yearly-scroll-inner">
+              <canvas id="yearlyChart"></canvas>
+            </div>
           </div>
         </div>
       </div>
@@ -332,6 +339,7 @@
   let currentProofTab = 'videos';
   let weeklyChartInstance = null;
   let yearlyChartInstance = null;
+  let yearlyYAxisInstance = null;
   let editingGoalId = null;
 
   const ROLE_ROTATION = ['Mum', 'Dad', 'Njoki', 'Shiro'];
@@ -573,6 +581,12 @@
     localStorage.setItem(getGoalsStorageKey(), JSON.stringify(goals));
   }
 
+  function sortGoalsUnmarkedFirst(goals) {
+    const unmarked = goals.filter(g => !g.completed);
+    const completed = goals.filter(g => !!g.completed);
+    return [...unmarked, ...completed];
+  }
+
   function calcDaysOnList(createdDateStr) {
     const todayStr = getNairobiDate();
     const [ty, tm, td] = todayStr.split('-').map(Number);
@@ -627,7 +641,8 @@
       if (next) becameCompleted = true;
       return { ...g, completed: next };
     });
-    saveMonthlyGoals(updated);
+    const ordered = sortGoalsUnmarkedFirst(updated);
+    saveMonthlyGoals(ordered);
     renderMonthlyGoals();
     if (becameCompleted) {
       triggerModalCelebration();
@@ -667,7 +682,7 @@
       completed: false,
       created_date: getNairobiDate()
     });
-    saveMonthlyGoals(goals);
+    saveMonthlyGoals(sortGoalsUnmarkedFirst(goals));
     input.value = '';
     renderMonthlyGoals();
   }
@@ -706,7 +721,7 @@
 
   function renderMonthlyGoals() {
     const container = document.getElementById('goals-list');
-    const goals = loadMonthlyGoals();
+    const goals = sortGoalsUnmarkedFirst(loadMonthlyGoals());
 
     if (goals.length === 0) {
       container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem; text-align:center; margin:24px 0;">No goals added for ${getMonthNameFromKey(getNairobiDate().slice(0, 7))} yet.</p>`;
@@ -1040,6 +1055,7 @@
       inner.style.width = `${minPxWidth}px`;
     }
 
+    let maxCumulativeVal = 10;
     const datasets = profiles.map((p, idx) => {
       const monthlyTotals = Array(labels.length).fill(0);
       (logs || []).filter(l => l.user_id === p.id).forEach(l => {
@@ -1053,6 +1069,7 @@
       let runningTotal = 0;
       const cumulative = monthlyTotals.map(pts => {
         runningTotal += pts;
+        if (runningTotal > maxCumulativeVal) maxCumulativeVal = runningTotal;
         return runningTotal;
       });
 
@@ -1070,6 +1087,8 @@
       };
     });
 
+    const yMax = Math.ceil(maxCumulativeVal / 5) * 5;
+
     if (legendEl) {
       legendEl.innerHTML = datasets.map(ds => `
         <span class="yearly-legend-item" style="color:${palette.text};">
@@ -1078,6 +1097,40 @@
         </span>
       `).join('');
     }
+
+    // Sticky Y-axis chart so numbers (including 10) never get cut off when scrolling
+    const yCtx = document.getElementById('yearlyYAxisChart').getContext('2d');
+    if (yearlyYAxisInstance) yearlyYAxisInstance.destroy();
+    yearlyYAxisInstance = new Chart(yCtx, {
+      type: 'line',
+      data: {
+        labels: [''],
+        datasets: [{ data: [0], borderColor: 'transparent', pointRadius: 0 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        layout: {
+          padding: { top: 28, right: 0, bottom: 0, left: 0 }
+        },
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: {
+          x: {
+            ticks: { color: 'transparent', maxRotation: 0, autoSkip: false },
+            grid: { display: false },
+            border: { color: 'transparent' }
+          },
+          y: {
+            min: 0,
+            max: yMax,
+            ticks: { color: palette.tick, stepSize: 5, padding: 6 },
+            grid: { display: false },
+            border: { color: 'transparent' }
+          }
+        }
+      }
+    });
 
     const ctx = document.getElementById('yearlyChart').getContext('2d');
     if (yearlyChartInstance) yearlyChartInstance.destroy();
@@ -1089,7 +1142,7 @@
         responsive: true,
         maintainAspectRatio: false,
         layout: {
-          padding: { top: 28 }
+          padding: { top: 28, left: 4 }
         },
         plugins: {
           legend: { display: false },
@@ -1097,7 +1150,12 @@
         },
         scales: {
           x: { ticks: { color: palette.tick }, grid: { color: palette.grid } },
-          y: { beginAtZero: true, ticks: { color: palette.tick, stepSize: 5 }, grid: { color: palette.grid } }
+          y: {
+            min: 0,
+            max: yMax,
+            display: false,
+            ticks: { stepSize: 5 }
+          }
         }
       }
     });
