@@ -7,46 +7,79 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --accent: #22c55e; --text: #f8fafc; --muted: #94a3b8; --danger: #f87171; }
+    :root {
+      --bg: #FFF4D2;
+      --card: #FFC15C;
+      --surface: #FFF4D2;
+      --input-bg: #FFF4D2;
+      --border: #EE7022;
+      --accent: #EE7022;
+      --accent-text: #FFF4D2;
+      --text: #1F1308;
+      --muted: #5C3A16;
+      --danger: #B91C1C;
+      --paid: #15803D;
+      --link: #9A3412;
+      --chart-grid: rgba(31, 19, 8, 0.18);
+      --chart-tick: #5C3A16;
+    }
+    body.dark {
+      --bg: #17100A;
+      --card: #261A10;
+      --surface: #1E140C;
+      --input-bg: #362517;
+      --border: #6E3B16;
+      --accent: #EE7022;
+      --accent-text: #FFF4D2;
+      --text: #FFF4D2;
+      --muted: #FFC15C;
+      --danger: #F87171;
+      --paid: #4ADE80;
+      --link: #FFC15C;
+      --chart-grid: rgba(255, 244, 210, 0.16);
+      --chart-tick: #FFC15C;
+    }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 680px; margin-inline: auto; }
-    .card { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 680px; margin-inline: auto; transition: background 0.2s ease, color 0.2s ease; }
+    .card { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; border: 1px solid var(--border); }
     h1, h2, h3 { margin: 0 0 12px 0; }
     h1 { font-size: 1.25rem; }
     h2 { font-size: 1.1rem; }
     h3 { font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    a { color: #38bdf8; text-decoration: none; }
+    a { color: var(--link); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    input, select, textarea, button { width: 100%; padding: 11px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 0.95rem; }
-    input, select, textarea { background: #334155; color: var(--text); }
+    input, select, textarea, button { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; font-size: 0.95rem; }
+    input, select, textarea { background: var(--input-bg); color: var(--text); }
     textarea { resize: vertical; min-height: 70px; font-family: inherit; }
-    button { background: var(--accent); color: #052e16; font-weight: bold; cursor: pointer; }
-    button.secondary { background: #334155; color: var(--text); }
+    button { background: var(--accent); color: var(--accent-text); font-weight: bold; cursor: pointer; border-color: var(--accent); }
+    button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
     button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
-    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; gap: 8px; }
+    .top-actions { display: flex; gap: 8px; align-items: center; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 8px; }
     .row:last-child { border-bottom: none; }
-    .pts-green { color: #4ade80; font-weight: bold; }
-    .pts-yellow { color: #facc15; font-weight: bold; }
-    .pts-red { color: #f87171; font-weight: bold; }
-    .badge-paid { color: #4ade80; font-weight: bold; font-size: 0.8rem; }
+    .pts-green { color: var(--paid); font-weight: bold; }
+    .pts-yellow { color: #B45309; font-weight: bold; }
+    body.dark .pts-yellow { color: #FFC15C; }
+    .pts-red { color: var(--danger); font-weight: bold; }
+    .badge-paid { color: var(--paid); font-weight: bold; font-size: 0.8rem; }
     .badge-unpaid { color: var(--danger); font-weight: bold; font-size: 0.8rem; }
     .hidden { display: none; }
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    .tabs button { flex: 1; background: #334155; color: var(--text); margin-bottom: 0; }
-    .tabs button.active { background: var(--accent); color: #052e16; }
+    .tabs button { flex: 1; background: var(--surface); color: var(--text); border-color: var(--border); margin-bottom: 0; }
+    .tabs button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .filter-grid { display: grid; grid-template-columns: 1.3fr 1.15fr 1fr auto; gap: 8px; align-items: center; }
     @media (max-width: 600px) {
       .two-col { grid-template-columns: 1fr; }
       .filter-grid { grid-template-columns: 1fr; }
     }
-    .col-box { background: #0f172a; padding: 12px; border-radius: 10px; border: 1px solid #334155; }
-    .pay-item { padding: 10px 0; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+    .col-box { background: var(--surface); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
+    .pay-item { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
     .pay-item:last-child { border-bottom: none; }
-    .mpesa-box { margin-top: 6px; padding: 8px; background: #1e293b; border-radius: 6px; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
+    .mpesa-box { margin-top: 6px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
     .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
-    .greeting-banner { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 0.95rem; line-height: 1.45; }
+    .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 0.95rem; line-height: 1.45; }
     .greeting-quote { color: var(--muted); font-style: italic; }
   </style>
 </head>
@@ -54,7 +87,10 @@
 
   <!-- Login View -->
   <div id="auth-view" class="card">
-    <h1>The Kagwe's Workout App</h1>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <h1 style="margin:0;">The Kagwe's Workout App</h1>
+      <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Dark Mode</button>
+    </div>
     <p style="color: var(--muted); font-size: 0.9rem;">Private 4-player challenge (Nairobi Time).</p>
     <input type="email" id="email" placeholder="Email" />
     <input type="password" id="password" placeholder="Password" />
@@ -64,9 +100,12 @@
 
   <!-- Main App View -->
   <div id="app-view" class="hidden">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
-      <button class="secondary small" onclick="logout()">Logout</button>
+      <div class="top-actions">
+        <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Dark Mode</button>
+        <button class="secondary small" onclick="logout()">Logout</button>
+      </div>
     </div>
 
     <!-- Greeting + Random Quote -->
@@ -113,7 +152,7 @@
       </div>
 
       <!-- Mandatory Recipient M-Pesa Proof Input -->
-      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #334155;">
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
         <h3>Log M-Pesa Confirmation Message</h3>
         <label for="mpesa-recipient" style="display:block; font-size:0.85rem; color:var(--muted); margin-bottom:6px;">
           Who are you paying? (Required)
@@ -172,7 +211,7 @@
   let weeklyChartInstance = null;
   let yearlyChartInstance = null;
 
-  const LINE_COLORS = ['#22c55e', '#38bdf8', '#f59e0b', '#f472b6'];
+  const LINE_COLORS = ['#EE7022', '#FFC15C', '#16A34A', '#2563EB'];
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const RANK_MEDALS = ['🥇', '🥈', '🥉', '🏅'];
   const FALLBACK_QUOTES = [
@@ -181,6 +220,32 @@
     { quote: "small daily reps compound into an unfair advantage.", author: "unknown" },
     { quote: "consistency is how ordinary days turn into results.", author: "unknown" }
   ];
+
+  function applyTheme(mode) {
+    const isDark = mode === 'dark';
+    document.body.classList.toggle('dark', isDark);
+    document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+      btn.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    });
+    localStorage.setItem('kagwe_theme', isDark ? 'dark' : 'light');
+    if (currentUser && profiles.length) {
+      loadScoreboard();
+    }
+  }
+
+  function toggleTheme() {
+    const next = document.body.classList.contains('dark') ? 'light' : 'dark';
+    applyTheme(next);
+  }
+
+  function getChartPalette() {
+    const styles = getComputedStyle(document.body);
+    return {
+      tick: styles.getPropertyValue('--chart-tick').trim() || '#5C3A16',
+      grid: styles.getPropertyValue('--chart-grid').trim() || 'rgba(31, 19, 8, 0.18)',
+      text: styles.getPropertyValue('--text').trim() || '#1F1308'
+    };
+  }
 
   function getNairobiDate() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
@@ -248,6 +313,7 @@
   }
 
   async function init() {
+    applyTheme(localStorage.getItem('kagwe_theme') || 'light');
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
@@ -437,6 +503,7 @@
   }
 
   function renderWeeklyChart(sortedProfiles) {
+    const palette = getChartPalette();
     const labels = sortedProfiles.map(p => p.name);
     const data = sortedProfiles.map(p => p.pts);
     const colors = sortedProfiles.map(p => getProfileColor(p.id));
@@ -461,14 +528,15 @@
           legend: { display: false }
         },
         scales: {
-          x: { ticks: { color: '#f8fafc' }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: '#94a3b8', stepSize: 5 }, grid: { color: '#334155' } }
+          x: { ticks: { color: palette.text }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: palette.tick, stepSize: 5 }, grid: { color: palette.grid } }
         }
       }
     });
   }
 
   function renderYearlyChart(logs) {
+    const palette = getChartPalette();
     const datasets = profiles.map((p, idx) => {
       const monthlyTotals = Array(12).fill(0);
       logs.filter(l => l.user_id === p.id).forEach(l => {
@@ -503,11 +571,11 @@
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { labels: { color: '#f8fafc', boxWidth: 12 } }
+          legend: { labels: { color: palette.text, boxWidth: 12 } }
         },
         scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: '#334155' } },
-          y: { beginAtZero: true, ticks: { color: '#94a3b8', stepSize: 5 }, grid: { color: '#334155' } }
+          x: { ticks: { color: palette.tick }, grid: { color: palette.grid } },
+          y: { beginAtZero: true, ticks: { color: palette.tick, stepSize: 5 }, grid: { color: palette.grid } }
         }
       }
     });
