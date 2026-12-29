@@ -81,8 +81,11 @@
     .lock-pill { font-size: 0.78rem; font-weight: bold; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
     .mpesa-box { margin-top: 6px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
+    .yearly-legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; }
+    .yearly-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .yearly-legend-swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
     .yearly-scroll-wrap { width: 100%; overflow-x: auto; overflow-y: hidden; margin-bottom: 12px; padding-bottom: 6px; }
-    .yearly-scroll-inner { position: relative; height: 255px; min-width: 100%; }
+    .yearly-scroll-inner { position: relative; height: 275px; min-width: 100%; }
     .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
     .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.95rem; line-height: 1.45; }
     .greeting-quote { color: var(--muted); font-style: italic; }
@@ -93,7 +96,29 @@
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
     .modal-backdrop.hidden { display: none; }
     .goals-modal { position: relative; width: 100%; max-width: 480px; height: 520px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
-    .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+    .goals-modal.celebrating { animation: modalPulse 0.9s ease; box-shadow: 0 0 0 3px var(--paid), 0 0 36px rgba(74, 222, 128, 0.65); }
+    @keyframes modalPulse {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.025); }
+      70% { transform: scale(0.99); }
+      100% { transform: scale(1); }
+    }
+    .celebration-layer { pointer-events: none; position: absolute; inset: 0; overflow: hidden; z-index: 20; }
+    .confetti-piece {
+      position: absolute;
+      top: -14px;
+      width: 9px;
+      height: 14px;
+      border-radius: 2px;
+      opacity: 0;
+      animation: confettiFall var(--dur, 1.4s) cubic-bezier(0.22, 0.61, 0.36, 1) var(--delay, 0s) forwards;
+    }
+    @keyframes confettiFall {
+      0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+      80% { opacity: 1; }
+      100% { transform: translate3d(var(--drift, 0px), 520px, 0) rotate(var(--spin, 540deg)); opacity: 0; }
+    }
+    .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; z-index: 25; }
     .modal-top-title { text-align: center; margin: 0 28px 10px 28px; font-size: 1.05rem; letter-spacing: 0.06em; color: var(--text); }
     .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px 0; }
     .role-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -113,8 +138,11 @@
     .goal-item:last-child { border-bottom: none; }
     .goal-main { flex: 1; min-width: 0; }
     .goal-text { font-size: 0.92rem; word-break: break-word; }
+    .goal-text.completed { text-decoration: line-through; opacity: 0.65; }
     .goal-edit-input { margin-bottom: 0; padding: 7px 9px; font-size: 0.9rem; }
     .goal-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .goal-tick-btn { width: 30px; height: 30px; padding: 0; margin: 0; border-radius: 6px; font-size: 0.9rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .goal-tick-btn.checked { background: var(--paid); border-color: var(--paid); color: #FFF4D2; }
     .goal-timer { font-size: 0.75rem; font-weight: bold; padding: 3px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
   </style>
 </head>
@@ -170,9 +198,12 @@
       <div id="weekly-chart-wrap" class="chart-wrap">
         <canvas id="weeklyChart"></canvas>
       </div>
-      <div id="yearly-chart-wrap" class="yearly-scroll-wrap hidden">
-        <div id="yearly-chart-inner" class="yearly-scroll-inner">
-          <canvas id="yearlyChart"></canvas>
+      <div id="yearly-board-wrap" class="hidden">
+        <div id="yearly-legend" class="yearly-legend"></div>
+        <div id="yearly-chart-wrap" class="yearly-scroll-wrap">
+          <div id="yearly-chart-inner" class="yearly-scroll-inner">
+            <canvas id="yearlyChart"></canvas>
+          </div>
         </div>
       </div>
       <h3 id="scoreboard-title" class="hidden">Monthly Board</h3>
@@ -251,7 +282,8 @@
 
   <!-- Family Meeting Tasks / Monthly Goals Modal -->
   <div id="goals-modal-backdrop" class="modal-backdrop hidden" onclick="handleBackdropClick(event)">
-    <div class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-top-title">
+    <div id="goals-modal" class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-top-title">
+      <div id="celebration-layer" class="celebration-layer"></div>
       <button type="button" class="secondary modal-close" aria-label="Close Family Meeting Tasks" onclick="closeGoalsModal()">✕</button>
       <h2 id="goals-modal-top-title" class="modal-top-title">~ FAMILY MEETING TASKS ~</h2>
 
@@ -312,6 +344,7 @@
   const LINE_COLORS = ['#EE7022', '#6B7280', '#16A34A', '#2563EB'];
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const RANK_MEDALS = ['🥇', '🥈', '🥉', '🏅'];
+  const CONFETTI_COLORS = ['#EE7022', '#FFC15C', '#4ADE80', '#38BDF8', '#F472B6', '#FFF4D2'];
   const FALLBACK_QUOTES = [
     { quote: "discipline beats motivation every single time.", author: "unknown" },
     { quote: "show up for the 5 minutes and let momentum do the rest.", author: "unknown" },
@@ -339,7 +372,6 @@
         const endX = x.getPixelForValue(endIndex);
         const centerX = (startX + endX) / 2;
 
-        // Subtle divider line between years
         if (i > 0) {
           const prevEndX = x.getPixelForValue(yearsMeta[i - 1].endIndex);
           const dividerX = (prevEndX + startX) / 2;
@@ -347,14 +379,14 @@
           ctx.strokeStyle = palette.grid;
           ctx.lineWidth = 1.5;
           ctx.setLineDash([4, 4]);
-          ctx.moveTo(dividerX, chartArea.top - 16);
+          ctx.moveTo(dividerX, chartArea.top - 18);
           ctx.lineTo(dividerX, chartArea.bottom);
           ctx.stroke();
           ctx.setLineDash([]);
         }
 
         ctx.fillStyle = palette.tick;
-        ctx.fillText(String(year), centerX, chartArea.top - 4);
+        ctx.fillText(String(year), centerX, chartArea.top - 6);
       });
       ctx.restore();
     }
@@ -550,6 +582,58 @@
     return Math.max(0, Math.floor((todayUtc - createdUtc) / 86400000));
   }
 
+  function triggerModalCelebration() {
+    const modal = document.getElementById('goals-modal');
+    const layer = document.getElementById('celebration-layer');
+    if (!modal || !layer) return;
+
+    layer.innerHTML = '';
+    modal.classList.remove('celebrating');
+    void modal.offsetWidth;
+    modal.classList.add('celebrating');
+
+    const count = 34;
+    for (let i = 0; i < count; i++) {
+      const piece = document.createElement('span');
+      piece.className = 'confetti-piece';
+      const left = Math.random() * 100;
+      const drift = (Math.random() - 0.5) * 140;
+      const spin = (Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 480);
+      const dur = 1.1 + Math.random() * 0.85;
+      const delay = Math.random() * 0.25;
+      const color = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+
+      piece.style.left = `${left}%`;
+      piece.style.background = color;
+      piece.style.setProperty('--drift', `${drift}px`);
+      piece.style.setProperty('--spin', `${spin}deg`);
+      piece.style.setProperty('--dur', `${dur}s`);
+      piece.style.setProperty('--delay', `${delay}s`);
+      layer.appendChild(piece);
+    }
+
+    setTimeout(() => {
+      modal.classList.remove('celebrating');
+      layer.innerHTML = '';
+    }, 2300);
+  }
+
+  function toggleGoalCompleted(id) {
+    const goals = loadMonthlyGoals();
+    let becameCompleted = false;
+    const updated = goals.map(g => {
+      if (g.id !== id) return g;
+      const next = !g.completed;
+      if (next) becameCompleted = true;
+      return { ...g, completed: next };
+    });
+    saveMonthlyGoals(updated);
+    renderMonthlyGoals();
+    if (becameCompleted) {
+      triggerModalCelebration();
+    }
+  }
+
   async function openGoalsModal() {
     editingGoalId = null;
     document.getElementById('goals-modal-title').textContent = `~ ${getMonthNameFromKey(getNairobiDate().slice(0, 7))} GOALS ~`;
@@ -580,6 +664,7 @@
     goals.unshift({
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       text,
+      completed: false,
       created_date: getNairobiDate()
     });
     saveMonthlyGoals(goals);
@@ -631,12 +716,14 @@
     container.innerHTML = goals.map(g => {
       const days = calcDaysOnList(g.created_date);
       const isEditing = editingGoalId === g.id;
+      const isDone = !!g.completed;
       return `
         <div class="goal-item">
+          <button type="button" class="goal-tick-btn ${isDone ? 'checked' : ''}" title="${isDone ? 'Completed' : 'Mark goal complete'}" aria-label="Toggle goal completed" onclick="toggleGoalCompleted('${escapeHtml(g.id)}')">✓</button>
           <div class="goal-main">
             ${isEditing
               ? `<input id="edit-goal-${escapeHtml(g.id)}" class="goal-edit-input" type="text" value="${escapeHtml(g.text)}" onkeydown="if(event.key==='Enter') saveEditGoal('${escapeHtml(g.id)}'); if(event.key==='Escape'){ editingGoalId=null; renderMonthlyGoals(); }" />`
-              : `<div class="goal-text">${escapeHtml(g.text)}</div>`
+              : `<div class="goal-text ${isDone ? 'completed' : ''}">${escapeHtml(g.text)}</div>`
             }
           </div>
           <div class="goal-meta">
@@ -784,7 +871,7 @@
     document.getElementById('tab-week').classList.toggle('active', type === 'week');
     document.getElementById('tab-year').classList.toggle('active', type === 'year');
     document.getElementById('weekly-chart-wrap').classList.toggle('hidden', type !== 'week');
-    document.getElementById('yearly-chart-wrap').classList.toggle('hidden', type !== 'year');
+    document.getElementById('yearly-board-wrap').classList.toggle('hidden', type !== 'year');
     document.getElementById('scoreboard-title').classList.toggle('hidden', type !== 'year');
     loadScoreboard();
   }
@@ -856,7 +943,6 @@
 
     const monthStart = getStartOfMonthNairobi();
 
-    // Fetch ALL logs (never cleared by year) + current month logs
     const [{ data: allYearLogs }, { data: monthLogs }] = await Promise.all([
       sb.from('workout_logs')
         .select('user_id, points, log_date')
@@ -921,7 +1007,6 @@
     const palette = getChartPalette();
     const currentYear = parseInt(getNairobiDate().slice(0, 4), 10);
 
-    // Determine continuous year range from earliest log to current year
     let minYear = currentYear;
     let maxYear = currentYear;
     (logs || []).forEach(l => {
@@ -947,9 +1032,9 @@
 
     const monthIndexMap = Object.fromEntries(monthKeys.map((k, i) => [k, i]));
 
-    // Ensure horizontal scroll container expands for multi-year timelines
     const inner = document.getElementById('yearly-chart-inner');
     const scrollWrap = document.getElementById('yearly-chart-wrap');
+    const legendEl = document.getElementById('yearly-legend');
     const minPxWidth = Math.max(labels.length * 52, 600);
     if (inner) {
       inner.style.width = `${minPxWidth}px`;
@@ -985,6 +1070,15 @@
       };
     });
 
+    if (legendEl) {
+      legendEl.innerHTML = datasets.map(ds => `
+        <span class="yearly-legend-item" style="color:${palette.text};">
+          <span class="yearly-legend-swatch" style="background:${ds.borderColor};"></span>
+          ${escapeHtml(ds.label)}
+        </span>
+      `).join('');
+    }
+
     const ctx = document.getElementById('yearlyChart').getContext('2d');
     if (yearlyChartInstance) yearlyChartInstance.destroy();
     yearlyChartInstance = new Chart(ctx, {
@@ -995,10 +1089,10 @@
         responsive: true,
         maintainAspectRatio: false,
         layout: {
-          padding: { top: 22 }
+          padding: { top: 28 }
         },
         plugins: {
-          legend: { labels: { color: palette.text, boxWidth: 12 } },
+          legend: { display: false },
           yearHeaders: { years: yearsMeta }
         },
         scales: {
@@ -1008,7 +1102,6 @@
       }
     });
 
-    // Auto-scroll to the most recent year on the right
     if (scrollWrap) {
       requestAnimationFrame(() => {
         scrollWrap.scrollLeft = scrollWrap.scrollWidth;
