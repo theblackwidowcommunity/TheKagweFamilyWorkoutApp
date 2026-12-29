@@ -62,8 +62,6 @@
     .pts-yellow { color: #B45309; font-weight: bold; }
     body.dark .pts-yellow { color: #FFC15C; }
     .pts-red { color: var(--danger); font-weight: bold; }
-    .badge-paid { color: var(--paid); font-weight: bold; font-size: 0.8rem; }
-    .badge-unpaid { color: var(--danger); font-weight: bold; font-size: 0.8rem; }
     .hidden { display: none; }
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
     .tabs button { flex: 1; background: var(--surface); color: var(--text); border-color: var(--border); margin-bottom: 0; }
@@ -75,8 +73,12 @@
       .filter-grid { grid-template-columns: 1fr; }
     }
     .col-box { background: var(--surface); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
-    .pay-item { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    .pay-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; gap: 8px; }
     .pay-item:last-child { border-bottom: none; }
+    .ledger-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .ledger-toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .ledger-toolbar input[type="month"] { width: auto; margin-bottom: 0; padding: 6px 10px; font-size: 0.85rem; }
+    .lock-pill { font-size: 0.78rem; font-weight: bold; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
     .mpesa-box { margin-top: 6px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
     .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
@@ -90,11 +92,12 @@
     .modal-backdrop.hidden { display: none; }
     .goals-modal { position: relative; width: 100%; max-width: 480px; height: 520px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
     .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-    .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 28px 12px 0; }
+    .modal-top-title { text-align: center; margin: 0 28px 10px 28px; font-size: 1.05rem; letter-spacing: 0.06em; color: var(--text); }
+    .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px 0; }
     .role-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
     .role-label { font-size: 0.72rem; font-weight: bold; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
     .role-input { width: 100%; margin: 0; padding: 6px 8px; font-size: 0.9rem; font-weight: bold; text-align: center; border-radius: 6px; }
-    .goals-title { text-align: center; margin: 4px 0 6px 0; font-size: 1.15rem; letter-spacing: 0.06em; color: var(--text); }
+    .goals-title { text-align: center; margin: 2px 0 6px 0; font-size: 1.1rem; letter-spacing: 0.06em; color: var(--text); }
     .goals-reminder { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0; line-height: 1.35; }
     .goals-add-row { display: flex; gap: 8px; margin-bottom: 10px; flex-shrink: 0; }
     .goals-add-row input { margin-bottom: 0; flex: 1; }
@@ -141,7 +144,7 @@
 
     <!-- Family Meeting Tasks Button -->
     <div class="goals-trigger-wrap">
-      <button class="secondary" onclick="openGoalsModal()">FAMILY MEETING TASKS</button>
+      <button class="secondary" onclick="openGoalsModal()">~ FAMILY MEETING TASKS ~</button>
     </div>
 
     <!-- Log Workout -->
@@ -170,7 +173,18 @@
 
     <!-- Payments: 2 Columns (Debt & Prize) -->
     <div class="card">
-      <h2>Payments (50 KSh per win)</h2>
+      <h2>Payments (Monthly Board Rules)</h2>
+      <div class="ledger-toolbar">
+        <div class="ledger-toolbar-group">
+          <input type="month" id="ledger-month" onchange="refreshMonthlyLedger()" />
+          <span id="ledger-lock-status" class="lock-pill">Live Monthly Board</span>
+        </div>
+        <div class="ledger-toolbar-group">
+          <button type="button" class="secondary small" id="lock-month-btn" onclick="toggleLockMonth()">Lock Month</button>
+          <button type="button" class="secondary small" onclick="resetMonthLedger()">Reset Month</button>
+        </div>
+      </div>
+
       <div class="two-col">
         <div class="col-box">
           <h3>Debt (You Owe)</h3>
@@ -196,7 +210,7 @@
       </div>
     </div>
 
-    <!-- Proof History (Title -> Search Proof -> Videos / Payments Tabs) -->
+    <!-- Proof History -->
     <div class="card">
       <h2>Proof History</h2>
 
@@ -229,8 +243,9 @@
 
   <!-- Family Meeting Tasks / Monthly Goals Modal -->
   <div id="goals-modal-backdrop" class="modal-backdrop hidden" onclick="handleBackdropClick(event)">
-    <div class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-title">
+    <div class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-top-title">
       <button type="button" class="secondary modal-close" aria-label="Close Family Meeting Tasks" onclick="closeGoalsModal()">✕</button>
+      <h2 id="goals-modal-top-title" class="modal-top-title">~ FAMILY MEETING TASKS ~</h2>
 
       <div class="meeting-roles">
         <div class="role-block">
@@ -243,7 +258,7 @@
         </div>
       </div>
 
-      <h2 id="goals-modal-title" class="goals-title">~ GOALS ~</h2>
+      <h3 id="goals-modal-title" class="goals-title">~ GOALS ~</h3>
       <p class="goals-reminder">Setting a goal with a deadline, improves the likelihood of achieving it</p>
 
       <div class="goals-add-row">
@@ -311,10 +326,10 @@
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
   }
 
-  function getNairobiMonthName() {
-    return new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Nairobi', month: 'long' })
-      .format(new Date())
-      .toUpperCase();
+  function getMonthNameFromKey(monthKey) {
+    const [y, m] = (monthKey || getNairobiDate().slice(0, 7)).split('-').map(Number);
+    const d = new Date(Date.UTC(y, (m || 1) - 1, 1));
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long' }).format(d).toUpperCase();
   }
 
   function getStartOfWeekNairobi() {
@@ -402,7 +417,7 @@
   function openGoalsModal() {
     editingGoalId = null;
     loadMeetingRoles();
-    document.getElementById('goals-modal-title').textContent = `~ ${getNairobiMonthName()} GOALS ~`;
+    document.getElementById('goals-modal-title').textContent = `~ ${getMonthNameFromKey(getNairobiDate().slice(0, 7))} GOALS ~`;
     renderMonthlyGoals();
     document.getElementById('goals-modal-backdrop').classList.remove('hidden');
     document.getElementById('new-goal-input').focus();
@@ -472,13 +487,12 @@
     const goals = loadMonthlyGoals();
 
     if (goals.length === 0) {
-      container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem; text-align:center; margin:24px 0;">No goals added for ${getNairobiMonthName()} yet.</p>`;
+      container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem; text-align:center; margin:24px 0;">No goals added for ${getMonthNameFromKey(getNairobiDate().slice(0, 7))} yet.</p>`;
       return;
     }
 
     container.innerHTML = goals.map(g => {
       const days = calcDaysOnList(g.created_date);
-      const timerLabel = `${days}d`;
       const isEditing = editingGoalId === g.id;
       return `
         <div class="goal-item">
@@ -489,7 +503,7 @@
             }
           </div>
           <div class="goal-meta">
-            <span class="goal-timer" title="Days on this list">${timerLabel}</span>
+            <span class="goal-timer" title="Days on this list">${days}d</span>
             ${isEditing
               ? `<button type="button" class="small" onclick="saveEditGoal('${escapeHtml(g.id)}')">Save</button>`
               : `<button type="button" class="secondary small" onclick="startEditGoal('${escapeHtml(g.id)}')">Edit</button>`
@@ -543,6 +557,10 @@
 
   async function init() {
     applyTheme(localStorage.getItem('kagwe_theme') || 'dark');
+    const monthInput = document.getElementById('ledger-month');
+    if (monthInput && !monthInput.value) {
+      monthInput.value = getNairobiDate().slice(0, 7);
+    }
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
@@ -753,9 +771,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false }
-        },
+        plugins: { legend: { display: false } },
         scales: {
           x: { ticks: { color: palette.text }, grid: { display: false } },
           y: { beginAtZero: true, ticks: { color: palette.tick, stepSize: 5 }, grid: { color: palette.grid } }
@@ -799,9 +815,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { labels: { color: palette.text, boxWidth: 12 } }
-        },
+        plugins: { legend: { labels: { color: palette.text, boxWidth: 12 } } },
         scales: {
           x: { ticks: { color: palette.tick }, grid: { color: palette.grid } },
           y: { beginAtZero: true, ticks: { color: palette.tick, stepSize: 5 }, grid: { color: palette.grid } }
@@ -810,10 +824,188 @@
     });
   }
 
+  /* Monthly Linked Debt & Prize Ledger */
+  function getLedgerMonthKey() {
+    return document.getElementById('ledger-month')?.value || getNairobiDate().slice(0, 7);
+  }
+
+  function getLedgerStorageKey(monthKey) {
+    return `kagwe_ledger_state_${monthKey}`;
+  }
+
+  function loadLedgerState(monthKey) {
+    try {
+      const raw = localStorage.getItem(getLedgerStorageKey(monthKey));
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object'
+        ? { locked: !!parsed.locked, snapshot: parsed.snapshot || null, mpesaOffsets: parsed.mpesaOffsets || {} }
+        : { locked: false, snapshot: null, mpesaOffsets: {} };
+    } catch (_) {
+      return { locked: false, snapshot: null, mpesaOffsets: {} };
+    }
+  }
+
+  function saveLedgerState(monthKey, state) {
+    localStorage.setItem(getLedgerStorageKey(monthKey), JSON.stringify(state));
+  }
+
+  function computeRawObligationsForMonth(monthKey, pointsByUser) {
+    const ranked = profiles
+      .map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 }))
+      .sort((a, b) => b.pts - a.pts);
+
+    const firstPlaceId = ranked[0]?.id || null;
+    const rawOwed = {}; // rawOwed[fromId][toId] = positive amount
+    profiles.forEach(p => { rawOwed[p.id] = {}; });
+
+    if (!firstPlaceId) return rawOwed;
+
+    // Non-#1 players owe #1 based on monthly points threshold (<20 -> 100, >20 -> 50)
+    profiles.forEach(p => {
+      if (p.id === firstPlaceId) return;
+      const pts = pointsByUser[p.id] || 0;
+      const penalty = pts < 20 ? 100 : 50;
+      rawOwed[p.id][firstPlaceId] = penalty;
+    });
+
+    // Also incorporate any explicit DB payments in this month
+    allPayments.forEach(pay => {
+      if (!pay.is_paid && (pay.period_label || '').includes(monthKey) && pay.from_user_id && pay.to_user_id) {
+        const amt = Number(pay.amount_ksh) || 0;
+        rawOwed[pay.from_user_id][pay.to_user_id] = (rawOwed[pay.from_user_id][pay.to_user_id] || 0) + amt;
+      }
+    });
+
+    return rawOwed;
+  }
+
+  function netObligations(rawOwed, mpesaOffsets) {
+    const netted = {};
+    profiles.forEach(p => { netted[p.id] = {}; });
+
+    for (let i = 0; i < profiles.length; i++) {
+      for (let j = i + 1; j < profiles.length; j++) {
+        const a = profiles[i].id;
+        const b = profiles[j].id;
+        const offsetAB = Number(mpesaOffsets?.[`${a}->${b}`] || 0);
+        const offsetBA = Number(mpesaOffsets?.[`${b}->${a}`] || 0);
+        const aOwesB = Math.max(0, (rawOwed[a]?.[b] || 0) - offsetAB);
+        const bOwesA = Math.max(0, (rawOwed[b]?.[a] || 0) - offsetBA);
+
+        if (aOwesB > bOwesA) {
+          netted[a][b] = aOwesB - bOwesA;
+          netted[b][a] = 0;
+        } else if (bOwesA > aOwesB) {
+          netted[b][a] = bOwesA - aOwesB;
+          netted[a][b] = 0;
+        } else {
+          netted[a][b] = 0;
+          netted[b][a] = 0;
+        }
+      }
+    }
+    return netted;
+  }
+
+  function toggleLockMonth() {
+    const monthKey = getLedgerMonthKey();
+    const state = loadLedgerState(monthKey);
+    if (!state.locked) {
+      const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
+      const pointsByUser = {};
+      profiles.forEach(p => pointsByUser[p.id] = 0);
+      monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
+      state.locked = true;
+      state.snapshot = computeRawObligationsForMonth(monthKey, pointsByUser);
+    } else {
+      state.locked = false;
+      state.snapshot = null;
+    }
+    saveLedgerState(monthKey, state);
+    refreshMonthlyLedger();
+  }
+
+  function resetMonthLedger() {
+    const monthKey = getLedgerMonthKey();
+    localStorage.removeItem(getLedgerStorageKey(monthKey));
+    refreshMonthlyLedger();
+  }
+
+  function refreshMonthlyLedger() {
+    const monthKey = getLedgerMonthKey();
+    const state = loadLedgerState(monthKey);
+
+    const lockBtn = document.getElementById('lock-month-btn');
+    const lockPill = document.getElementById('ledger-lock-status');
+    if (lockBtn && lockPill) {
+      lockBtn.textContent = state.locked ? 'Unlock Month' : 'Lock Month';
+      lockPill.textContent = state.locked ? `Locked (${monthKey})` : `Live Monthly Board (${monthKey})`;
+    }
+
+    const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
+    const pointsByUser = {};
+    profiles.forEach(p => pointsByUser[p.id] = 0);
+    monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
+
+    const ranked = profiles
+      .map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 }))
+      .sort((a, b) => b.pts - a.pts);
+    const firstPlaceId = ranked[0]?.id || null;
+
+    const baseObligations = state.locked && state.snapshot
+      ? state.snapshot
+      : computeRawObligationsForMonth(monthKey, pointsByUser);
+
+    const netted = netObligations(baseObligations, state.mpesaOffsets || {});
+    const others = profiles.filter(p => p.id !== currentUser?.id).slice(0, 3);
+
+    const debtContainer = document.getElementById('debt-list');
+    const prizeContainer = document.getElementById('prize-list');
+
+    if (!currentUser || others.length === 0) {
+      debtContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No other participants.</p>`;
+      prizeContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No other participants.</p>`;
+      return;
+    }
+
+    debtContainer.innerHTML = others.map(other => {
+      const owed = netted[currentUser.id]?.[other.id] || 0;
+      const isFirstPlace = other.id === firstPlaceId;
+      let label = '$0';
+      let cls = 'pts-yellow';
+      if (!isFirstPlace && owed > 0) {
+        label = `-$${owed}`;
+        cls = 'pts-red';
+      }
+      return `
+        <div class="pay-item">
+          <span>${escapeHtml(other.display_name)}</span>
+          <span class="${cls}">${label}</span>
+        </div>
+      `;
+    }).join('');
+
+    prizeContainer.innerHTML = others.map(other => {
+      const owedToMe = netted[other.id]?.[currentUser.id] || 0;
+      let label = '$0';
+      let cls = 'pts-yellow';
+      if (currentUser.id === firstPlaceId && owedToMe > 0) {
+        label = `+$${owedToMe}`;
+        cls = 'pts-green';
+      }
+      return `
+        <div class="pay-item">
+          <span>${escapeHtml(other.display_name)}</span>
+          <span class="${cls}">${label}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
   async function loadPaymentsAndHistory() {
     const [{ data: payments }, { data: logs }, { data: proofs }] = await Promise.all([
       sb.from('payments').select('*').order('is_paid', { ascending: true }),
-      sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(500),
+      sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(1000),
       sb.from('mpesa_proofs').select('*').order('created_at', { ascending: false }).limit(500)
     ]);
 
@@ -821,51 +1013,35 @@
     allLogs = logs || [];
     allMpesaProofs = proofs || [];
 
-    renderPayments();
+    refreshMonthlyLedger();
     applyProofFilters();
   }
 
-  function renderPayments() {
-    const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
-    const debts = allPayments.filter(p => p.from_user_id === currentUser.id);
-    const prizes = allPayments.filter(p => p.to_user_id === currentUser.id);
+  function extractMpesaAmount(msg) {
+    const match = (msg || '').match(/(?:Ksh|KSh|KES|\$)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i);
+    if (!match) return 50;
+    return Math.round(parseFloat(match[1].replace(/,/g, ''))) || 50;
+  }
 
-    const debtContainer = document.getElementById('debt-list');
-    debtContainer.innerHTML = debts.length === 0
-      ? `<p style="color:var(--muted); font-size:0.85rem;">No debts owed.</p>`
-      : debts.map(pay => `
-          <div class="pay-item">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>${escapeHtml(nameMap[pay.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[pay.to_user_id] || 'Unknown')}</strong>
-              <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
-            </div>
-            <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
-            ${pay.is_paid
-              ? (pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : '')
-              : `
-                <button class="small" style="width:100%;" onclick="toggleMpesaForm('${pay.id}')">Paid Winner</button>
-                <div id="mpesa-form-${pay.id}" class="hidden" style="margin-top:6px;">
-                  <textarea id="mpesa-text-${pay.id}" placeholder="Paste M-Pesa confirmation message..."></textarea>
-                  <button class="small" style="width:100%;" onclick="submitPaidWinner('${pay.id}')">Confirm & Save</button>
-                </div>
-              `
-            }
-          </div>
-        `).join('');
+  function applyMpesaCancellation(fromId, toId, msg) {
+    const monthKey = getLedgerMonthKey();
+    const state = loadLedgerState(monthKey);
+    const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
+    const pointsByUser = {};
+    profiles.forEach(p => pointsByUser[p.id] = 0);
+    monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
 
-    const prizeContainer = document.getElementById('prize-list');
-    prizeContainer.innerHTML = prizes.length === 0
-      ? `<p style="color:var(--muted); font-size:0.85rem;">No prizes owed yet.</p>`
-      : prizes.map(pay => `
-          <div class="pay-item">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>${escapeHtml(nameMap[pay.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[pay.to_user_id] || 'Unknown')}</strong>
-              <span class="${pay.is_paid ? 'badge-paid' : 'badge-unpaid'}">${pay.is_paid ? 'PAID' : 'UNPAID'}</span>
-            </div>
-            <div style="color:var(--muted); font-size:0.8rem; margin:2px 0 6px 0;">${escapeHtml(pay.period_label)} • ${pay.amount_ksh} KSh</div>
-            ${pay.mpesa_message ? `<div class="mpesa-box">${escapeHtml(pay.mpesa_message)}</div>` : ''}
-          </div>
-        `).join('');
+    const baseObligations = state.locked && state.snapshot
+      ? state.snapshot
+      : computeRawObligationsForMonth(monthKey, pointsByUser);
+
+    const currentBalance = Math.max(0, (baseObligations[fromId]?.[toId] || 0) - (state.mpesaOffsets?.[`${fromId}->${toId}`] || 0));
+    const parsedAmount = extractMpesaAmount(msg);
+    const cancelAmount = currentBalance > 0 ? Math.min(currentBalance, parsedAmount) : parsedAmount;
+
+    state.mpesaOffsets = state.mpesaOffsets || {};
+    state.mpesaOffsets[`${fromId}->${toId}`] = (state.mpesaOffsets[`${fromId}->${toId}`] || 0) + cancelAmount;
+    saveLedgerState(monthKey, state);
   }
 
   async function saveStandaloneMpesa() {
@@ -882,26 +1058,9 @@
     });
 
     if (error) return alert(error.message);
+    applyMpesaCancellation(currentUser.id, toUserId, msg);
     document.getElementById('mpesa-recipient').value = '';
     document.getElementById('mpesa-standalone-msg').value = '';
-    await loadPaymentsAndHistory();
-  }
-
-  function toggleMpesaForm(id) {
-    document.getElementById(`mpesa-form-${id}`).classList.toggle('hidden');
-  }
-
-  async function submitPaidWinner(id) {
-    const msg = document.getElementById(`mpesa-text-${id}`).value.trim();
-    if (!msg) return alert("Please paste the M-Pesa confirmation message first.");
-    const { error } = await sb.from('payments')
-      .update({
-        is_paid: true,
-        mpesa_message: msg,
-        paid_at: getNairobiDate()
-      })
-      .eq('id', id);
-    if (error) return alert(error.message);
     await loadPaymentsAndHistory();
   }
 
@@ -951,7 +1110,7 @@
           date: p.paid_at || '',
           extraText: `${p.period_label || ''} ${p.mpesa_message || ''}`.toLowerCase(),
           html: `
-            <div class="pay-item">
+            <div class="pay-item" style="display:block;">
               <div><strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong></div>
               <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)} • ${p.amount_ksh} KSh${p.paid_at ? ` • Paid ${escapeHtml(p.paid_at)}` : ''}</div>
               ${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}
@@ -964,7 +1123,7 @@
         date: m.proof_date || '',
         extraText: `${m.proof_date || ''} ${m.mpesa_message || ''}`.toLowerCase(),
         html: `
-          <div class="pay-item">
+          <div class="pay-item" style="display:block;">
             <div><strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')} → ${escapeHtml(nameMap[m.to_user_id] || 'Unknown')}</strong> • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span></div>
             <div class="mpesa-box">${escapeHtml(m.mpesa_message)}</div>
           </div>
@@ -972,17 +1131,20 @@
       }))
     ];
 
+    // Inverted semantics:
+    // payments_to   => matches second name after arrow (toName)
+    // payments_from => matches first name before arrow (fromName)
     const filteredPayments = paymentProofs.filter(item => {
       const matchesDate = !dateFilter || item.date === dateFilter || item.extraText.includes(dateFilter);
       if (!matchesDate) return false;
 
       if (type === 'payments_to') {
         if (!q) return true;
-        return item.fromName === q || item.fromName.includes(q);
+        return item.toName.includes(q);
       }
       if (type === 'payments_from') {
         if (!q) return true;
-        return item.toName === q || item.toName.includes(q);
+        return item.fromName.includes(q);
       }
       if (!q) return true;
       return item.fromName.includes(q) || item.toName.includes(q) || item.extraText.includes(q);
