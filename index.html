@@ -83,19 +83,23 @@
     .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.95rem; line-height: 1.45; }
     .greeting-quote { color: var(--muted); font-style: italic; }
     .goals-trigger-wrap { margin-bottom: 16px; }
-    .goals-trigger-wrap button { margin-bottom: 0; }
+    .goals-trigger-wrap button { margin-bottom: 0; letter-spacing: 0.04em; }
 
-    /* Monthly Goals Modal */
+    /* Fixed-size Family Meeting Tasks / Monthly Goals Modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
     .modal-backdrop.hidden { display: none; }
-    .goals-modal { position: relative; width: 100%; max-width: 460px; min-height: 420px; max-height: 85vh; display: flex; flex-direction: column; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .goals-modal { position: relative; width: 100%; max-width: 480px; height: 520px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
     .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-    .goals-title { text-align: center; margin: 4px 28px 6px 28px; font-size: 1.15rem; letter-spacing: 0.06em; color: var(--text); }
-    .goals-reminder { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0 0 14px 0; line-height: 1.35; }
-    .goals-add-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 28px 12px 0; }
+    .role-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
+    .role-label { font-size: 0.72rem; font-weight: bold; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+    .role-input { width: 100%; margin: 0; padding: 6px 8px; font-size: 0.9rem; font-weight: bold; text-align: center; border-radius: 6px; }
+    .goals-title { text-align: center; margin: 4px 0 6px 0; font-size: 1.15rem; letter-spacing: 0.06em; color: var(--text); }
+    .goals-reminder { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0; line-height: 1.35; }
+    .goals-add-row { display: flex; gap: 8px; margin-bottom: 10px; flex-shrink: 0; }
     .goals-add-row input { margin-bottom: 0; flex: 1; }
     .goals-add-row button { width: auto; margin-bottom: 0; padding: 0 16px; }
-    .goals-list { flex: 1; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+    .goals-list { flex: 1; min-height: 0; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
     .goal-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .goal-item:last-child { border-bottom: none; }
     .goal-main { flex: 1; min-width: 0; }
@@ -135,9 +139,9 @@
       <strong>Hey there:</strong> <span class="greeting-quote">Loading today's quote...</span>
     </div>
 
-    <!-- View My Monthly Goals Button -->
+    <!-- Family Meeting Tasks Button -->
     <div class="goals-trigger-wrap">
-      <button class="secondary" onclick="openGoalsModal()">View My Monthly Goals</button>
+      <button class="secondary" onclick="openGoalsModal()">FAMILY MEETING TASKS</button>
     </div>
 
     <!-- Log Workout -->
@@ -223,10 +227,22 @@
     </div>
   </div>
 
-  <!-- Monthly Goals Modal -->
+  <!-- Family Meeting Tasks / Monthly Goals Modal -->
   <div id="goals-modal-backdrop" class="modal-backdrop hidden" onclick="handleBackdropClick(event)">
     <div class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-title">
-      <button type="button" class="secondary modal-close" aria-label="Close Monthly Goals" onclick="closeGoalsModal()">✕</button>
+      <button type="button" class="secondary modal-close" aria-label="Close Family Meeting Tasks" onclick="closeGoalsModal()">✕</button>
+
+      <div class="meeting-roles">
+        <div class="role-block">
+          <div class="role-label">ACTIVITY</div>
+          <input type="text" id="role-activity" class="role-input" placeholder="{name}" oninput="saveMeetingRoles()" />
+        </div>
+        <div class="role-block">
+          <div class="role-label">PRAYER</div>
+          <input type="text" id="role-prayer" class="role-input" placeholder="{name}" oninput="saveMeetingRoles()" />
+        </div>
+      </div>
+
       <h2 id="goals-modal-title" class="goals-title">~ GOALS ~</h2>
       <p class="goals-reminder">Setting a goal with a deadline, improves the likelihood of achieving it</p>
 
@@ -328,11 +344,36 @@
     return LINE_COLORS[(idx >= 0 ? idx : 0) % LINE_COLORS.length];
   }
 
-  /* Monthly Goals Helpers */
+  /* Family Meeting Tasks / Monthly Goals Helpers */
   function getGoalsStorageKey() {
     const monthKey = getNairobiDate().slice(0, 7);
     const userKey = currentUser?.id || 'guest';
     return `kagwe_goals_${userKey}_${monthKey}`;
+  }
+
+  function getRolesStorageKey() {
+    const monthKey = getNairobiDate().slice(0, 7);
+    return `kagwe_meeting_roles_${monthKey}`;
+  }
+
+  function loadMeetingRoles() {
+    try {
+      const raw = localStorage.getItem(getRolesStorageKey());
+      const parsed = raw ? JSON.parse(raw) : {};
+      document.getElementById('role-activity').value = parsed.activity || '';
+      document.getElementById('role-prayer').value = parsed.prayer || '';
+    } catch (_) {
+      document.getElementById('role-activity').value = '';
+      document.getElementById('role-prayer').value = '';
+    }
+  }
+
+  function saveMeetingRoles() {
+    const data = {
+      activity: document.getElementById('role-activity').value.trim(),
+      prayer: document.getElementById('role-prayer').value.trim()
+    };
+    localStorage.setItem(getRolesStorageKey(), JSON.stringify(data));
   }
 
   function loadMonthlyGoals() {
@@ -360,6 +401,7 @@
 
   function openGoalsModal() {
     editingGoalId = null;
+    loadMeetingRoles();
     document.getElementById('goals-modal-title').textContent = `~ ${getNairobiMonthName()} GOALS ~`;
     renderMonthlyGoals();
     document.getElementById('goals-modal-backdrop').classList.remove('hidden');
@@ -873,11 +915,12 @@
     const paymentContainer = document.getElementById('history-payments');
 
     if (type === 'all') {
-      document.getElementById('history-videos').classList.toggle('hidden', currentProofTab !== 'videos');
-      document.getElementById('history-payments').classList.toggle('hidden', currentProofTab !== 'payments');
+      videoContainer.classList.toggle('hidden', currentProofTab !== 'videos');
+      paymentContainer.classList.toggle('hidden', currentProofTab !== 'payments');
     } else {
-      document.getElementById('history-videos').classList.toggle('hidden', type !== 'videos');
-      document.getElementById('history-payments').classList.toggle('hidden', type !== 'payments');
+      const showVideos = type === 'videos';
+      videoContainer.classList.toggle('hidden', !showVideos);
+      paymentContainer.classList.toggle('hidden', showVideos);
     }
 
     const filteredVideos = allLogs.filter(l => {
@@ -903,8 +946,8 @@
       ...allPayments
         .filter(p => p.mpesa_message || p.is_paid)
         .map(p => ({
-          fromName: (nameMap[p.from_user_id] || 'Unknown').toLowerCase(),
-          toName: (nameMap[p.to_user_id] || 'Unknown').toLowerCase(),
+          fromName: (nameMap[p.from_user_id] || '').toLowerCase(),
+          toName: (nameMap[p.to_user_id] || '').toLowerCase(),
           date: p.paid_at || '',
           extraText: `${p.period_label || ''} ${p.mpesa_message || ''}`.toLowerCase(),
           html: `
@@ -916,8 +959,8 @@
           `
         })),
       ...allMpesaProofs.map(m => ({
-        fromName: (nameMap[m.user_id] || 'Unknown').toLowerCase(),
-        toName: (nameMap[m.to_user_id] || 'Unknown').toLowerCase(),
+        fromName: (nameMap[m.user_id] || '').toLowerCase(),
+        toName: (nameMap[m.to_user_id] || '').toLowerCase(),
         date: m.proof_date || '',
         extraText: `${m.proof_date || ''} ${m.mpesa_message || ''}`.toLowerCase(),
         html: `
@@ -932,14 +975,16 @@
     const filteredPayments = paymentProofs.filter(item => {
       const matchesDate = !dateFilter || item.date === dateFilter || item.extraText.includes(dateFilter);
       if (!matchesDate) return false;
-      if (!q) return true;
 
       if (type === 'payments_to') {
-        return item.fromName.includes(q);
+        if (!q) return true;
+        return item.fromName === q || item.fromName.includes(q);
       }
       if (type === 'payments_from') {
-        return item.toName.includes(q);
+        if (!q) return true;
+        return item.toName === q || item.toName.includes(q);
       }
+      if (!q) return true;
       return item.fromName.includes(q) || item.toName.includes(q) || item.extraText.includes(q);
     });
 
