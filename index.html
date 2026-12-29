@@ -53,6 +53,7 @@
     textarea { resize: vertical; min-height: 70px; font-family: inherit; }
     button { background: var(--accent); color: var(--accent-text); font-weight: bold; cursor: pointer; border-color: var(--accent); }
     button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+    button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
     button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
     .top-actions { display: flex; gap: 8px; align-items: center; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 8px; }
@@ -79,17 +80,38 @@
     .mpesa-box { margin-top: 6px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
     .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
-    .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 0.95rem; line-height: 1.45; }
+    .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.95rem; line-height: 1.45; }
     .greeting-quote { color: var(--muted); font-style: italic; }
+    .goals-trigger-wrap { margin-bottom: 16px; }
+    .goals-trigger-wrap button { margin-bottom: 0; }
+
+    /* Monthly Goals Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .modal-backdrop.hidden { display: none; }
+    .goals-modal { position: relative; width: 100%; max-width: 460px; min-height: 420px; max-height: 85vh; display: flex; flex-direction: column; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+    .goals-title { text-align: center; margin: 4px 28px 6px 28px; font-size: 1.15rem; letter-spacing: 0.06em; color: var(--text); }
+    .goals-reminder { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0 0 14px 0; line-height: 1.35; }
+    .goals-add-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .goals-add-row input { margin-bottom: 0; flex: 1; }
+    .goals-add-row button { width: auto; margin-bottom: 0; padding: 0 16px; }
+    .goals-list { flex: 1; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+    .goal-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .goal-item:last-child { border-bottom: none; }
+    .goal-main { flex: 1; min-width: 0; }
+    .goal-text { font-size: 0.92rem; word-break: break-word; }
+    .goal-edit-input { margin-bottom: 0; padding: 7px 9px; font-size: 0.9rem; }
+    .goal-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .goal-timer { font-size: 0.75rem; font-weight: bold; padding: 3px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
   </style>
 </head>
-<body>
+<body class="dark">
 
   <!-- Login View -->
   <div id="auth-view" class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
-      <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Dark Mode</button>
+      <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Light Mode</button>
     </div>
     <p style="color: var(--muted); font-size: 0.9rem;">Private 4-player challenge (Nairobi Time).</p>
     <input type="email" id="email" placeholder="Email" />
@@ -103,7 +125,7 @@
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
       <div class="top-actions">
-        <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Dark Mode</button>
+        <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Light Mode</button>
         <button class="secondary small" onclick="logout()">Logout</button>
       </div>
     </div>
@@ -111,6 +133,11 @@
     <!-- Greeting + Random Quote -->
     <div id="greeting-banner" class="greeting-banner">
       <strong>Hey there:</strong> <span class="greeting-quote">Loading today's quote...</span>
+    </div>
+
+    <!-- View My Monthly Goals Button -->
+    <div class="goals-trigger-wrap">
+      <button class="secondary" onclick="openGoalsModal()">View My Monthly Goals</button>
     </div>
 
     <!-- Log Workout -->
@@ -196,6 +223,22 @@
     </div>
   </div>
 
+  <!-- Monthly Goals Modal -->
+  <div id="goals-modal-backdrop" class="modal-backdrop hidden" onclick="handleBackdropClick(event)">
+    <div class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-title">
+      <button type="button" class="secondary modal-close" aria-label="Close Monthly Goals" onclick="closeGoalsModal()">✕</button>
+      <h2 id="goals-modal-title" class="goals-title">~ GOALS ~</h2>
+      <p class="goals-reminder">Setting a goal with a deadline, improves the likelihood of achieving it</p>
+
+      <div class="goals-add-row">
+        <input type="text" id="new-goal-input" placeholder="Add a monthly goal..." onkeydown="if(event.key==='Enter') addMonthlyGoal()" />
+        <button type="button" onclick="addMonthlyGoal()">Add</button>
+      </div>
+
+      <div id="goals-list" class="goals-list"></div>
+    </div>
+  </div>
+
 <script>
   const SUPABASE_URL = "https://rvosupzidovdoshyccee.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_oY9AY3I0IQbh2C7ghRBkVQ_vEzTCQzw";
@@ -210,6 +253,7 @@
   let currentProofTab = 'videos';
   let weeklyChartInstance = null;
   let yearlyChartInstance = null;
+  let editingGoalId = null;
 
   const LINE_COLORS = ['#EE7022', '#FFC15C', '#16A34A', '#2563EB'];
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -222,7 +266,7 @@
   ];
 
   function applyTheme(mode) {
-    const isDark = mode === 'dark';
+    const isDark = mode !== 'light';
     document.body.classList.toggle('dark', isDark);
     document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
       btn.textContent = isDark ? 'Light Mode' : 'Dark Mode';
@@ -241,14 +285,20 @@
   function getChartPalette() {
     const styles = getComputedStyle(document.body);
     return {
-      tick: styles.getPropertyValue('--chart-tick').trim() || '#5C3A16',
-      grid: styles.getPropertyValue('--chart-grid').trim() || 'rgba(31, 19, 8, 0.18)',
-      text: styles.getPropertyValue('--text').trim() || '#1F1308'
+      tick: styles.getPropertyValue('--chart-tick').trim() || '#FFC15C',
+      grid: styles.getPropertyValue('--chart-grid').trim() || 'rgba(255, 244, 210, 0.16)',
+      text: styles.getPropertyValue('--text').trim() || '#FFF4D2'
     };
   }
 
   function getNairobiDate() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date());
+  }
+
+  function getNairobiMonthName() {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Nairobi', month: 'long' })
+      .format(new Date())
+      .toUpperCase();
   }
 
   function getStartOfWeekNairobi() {
@@ -277,6 +327,143 @@
     const idx = profiles.findIndex(p => p.id === userId);
     return LINE_COLORS[(idx >= 0 ? idx : 0) % LINE_COLORS.length];
   }
+
+  /* Monthly Goals Helpers */
+  function getGoalsStorageKey() {
+    const monthKey = getNairobiDate().slice(0, 7);
+    const userKey = currentUser?.id || 'guest';
+    return `kagwe_goals_${userKey}_${monthKey}`;
+  }
+
+  function loadMonthlyGoals() {
+    try {
+      const raw = localStorage.getItem(getGoalsStorageKey());
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveMonthlyGoals(goals) {
+    localStorage.setItem(getGoalsStorageKey(), JSON.stringify(goals));
+  }
+
+  function calcDaysOnList(createdDateStr) {
+    const todayStr = getNairobiDate();
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const [cy, cm, cd] = (createdDateStr || todayStr).split('-').map(Number);
+    const todayUtc = Date.UTC(ty, tm - 1, td);
+    const createdUtc = Date.UTC(cy, cm - 1, cd);
+    return Math.max(0, Math.floor((todayUtc - createdUtc) / 86400000));
+  }
+
+  function openGoalsModal() {
+    editingGoalId = null;
+    document.getElementById('goals-modal-title').textContent = `~ ${getNairobiMonthName()} GOALS ~`;
+    renderMonthlyGoals();
+    document.getElementById('goals-modal-backdrop').classList.remove('hidden');
+    document.getElementById('new-goal-input').focus();
+  }
+
+  function closeGoalsModal() {
+    editingGoalId = null;
+    document.getElementById('goals-modal-backdrop').classList.add('hidden');
+  }
+
+  function handleBackdropClick(e) {
+    if (e.target.id === 'goals-modal-backdrop') {
+      closeGoalsModal();
+    }
+  }
+
+  function addMonthlyGoal() {
+    const input = document.getElementById('new-goal-input');
+    const text = input.value.trim();
+    if (!text) return;
+
+    const goals = loadMonthlyGoals();
+    goals.unshift({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      text,
+      created_date: getNairobiDate()
+    });
+    saveMonthlyGoals(goals);
+    input.value = '';
+    renderMonthlyGoals();
+  }
+
+  function startEditGoal(id) {
+    editingGoalId = id;
+    renderMonthlyGoals();
+    const editInput = document.getElementById(`edit-goal-${id}`);
+    if (editInput) {
+      editInput.focus();
+      editInput.setSelectionRange(editInput.value.length, editInput.value.length);
+    }
+  }
+
+  function saveEditGoal(id) {
+    const editInput = document.getElementById(`edit-goal-${id}`);
+    if (!editInput) return;
+    const nextText = editInput.value.trim();
+    const goals = loadMonthlyGoals();
+    if (!nextText) {
+      deleteMonthlyGoal(id);
+      return;
+    }
+    const updated = goals.map(g => g.id === id ? { ...g, text: nextText } : g);
+    saveMonthlyGoals(updated);
+    editingGoalId = null;
+    renderMonthlyGoals();
+  }
+
+  function deleteMonthlyGoal(id) {
+    const goals = loadMonthlyGoals().filter(g => g.id !== id);
+    saveMonthlyGoals(goals);
+    if (editingGoalId === id) editingGoalId = null;
+    renderMonthlyGoals();
+  }
+
+  function renderMonthlyGoals() {
+    const container = document.getElementById('goals-list');
+    const goals = loadMonthlyGoals();
+
+    if (goals.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted); font-size:0.85rem; text-align:center; margin:24px 0;">No goals added for ${getNairobiMonthName()} yet.</p>`;
+      return;
+    }
+
+    container.innerHTML = goals.map(g => {
+      const days = calcDaysOnList(g.created_date);
+      const timerLabel = `${days}d`;
+      const isEditing = editingGoalId === g.id;
+      return `
+        <div class="goal-item">
+          <div class="goal-main">
+            ${isEditing
+              ? `<input id="edit-goal-${escapeHtml(g.id)}" class="goal-edit-input" type="text" value="${escapeHtml(g.text)}" onkeydown="if(event.key==='Enter') saveEditGoal('${escapeHtml(g.id)}'); if(event.key==='Escape'){ editingGoalId=null; renderMonthlyGoals(); }" />`
+              : `<div class="goal-text">${escapeHtml(g.text)}</div>`
+            }
+          </div>
+          <div class="goal-meta">
+            <span class="goal-timer" title="Days on this list">${timerLabel}</span>
+            ${isEditing
+              ? `<button type="button" class="small" onclick="saveEditGoal('${escapeHtml(g.id)}')">Save</button>`
+              : `<button type="button" class="secondary small" onclick="startEditGoal('${escapeHtml(g.id)}')">Edit</button>`
+            }
+            <button type="button" class="danger small" onclick="deleteMonthlyGoal('${escapeHtml(g.id)}')">Del</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('goals-modal-backdrop').classList.contains('hidden')) {
+      closeGoalsModal();
+    }
+  });
 
   async function fetchRandomQuote() {
     const cacheBust = Date.now();
@@ -313,7 +500,7 @@
   }
 
   async function init() {
-    applyTheme(localStorage.getItem('kagwe_theme') || 'light');
+    applyTheme(localStorage.getItem('kagwe_theme') || 'dark');
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
