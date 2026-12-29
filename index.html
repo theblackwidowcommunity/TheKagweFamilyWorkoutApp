@@ -25,6 +25,9 @@
     button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; gap: 8px; }
     .row:last-child { border-bottom: none; }
+    .pts-green { color: #4ade80; font-weight: bold; }
+    .pts-yellow { color: #facc15; font-weight: bold; }
+    .pts-red { color: #f87171; font-weight: bold; }
     .badge-paid { color: #4ade80; font-weight: bold; font-size: 0.8rem; }
     .badge-unpaid { color: var(--danger); font-weight: bold; font-size: 0.8rem; }
     .hidden { display: none; }
@@ -32,7 +35,7 @@
     .tabs button { flex: 1; background: #334155; color: var(--text); margin-bottom: 0; }
     .tabs button.active { background: var(--accent); color: #052e16; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .filter-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 8px; align-items: center; }
+    .filter-grid { display: grid; grid-template-columns: 1.3fr 1.15fr 1fr auto; gap: 8px; align-items: center; }
     @media (max-width: 600px) {
       .two-col { grid-template-columns: 1fr; }
       .filter-grid { grid-template-columns: 1fr; }
@@ -91,6 +94,7 @@
       <div id="yearly-chart-wrap" class="chart-wrap hidden">
         <canvas id="yearlyChart"></canvas>
       </div>
+      <h3 id="scoreboard-title" class="hidden">Monthly Board</h3>
       <div id="scoreboard"></div>
     </div>
 
@@ -133,7 +137,9 @@
           <select id="search-type" onchange="syncProofTabFromFilter()" style="margin-bottom:0;">
             <option value="all">All (Videos & Payments)</option>
             <option value="videos">Videos</option>
-            <option value="payments">Payments</option>
+            <option value="payments">Payments (All)</option>
+            <option value="payments_to">Payments (To)</option>
+            <option value="payments_from">Payments (From)</option>
           </select>
           <input type="date" id="search-date" onchange="applyProofFilters()" style="margin-bottom:0;" />
           <button class="secondary small" onclick="clearProofFilters()">Clear</button>
@@ -186,6 +192,10 @@
     const diff = now.getDate() - day + (day === 0 ? -6 : 1);
     const monday = new Date(now.setDate(diff));
     return monday.toISOString().split('T')[0];
+  }
+
+  function getStartOfMonthNairobi() {
+    return getNairobiDate().slice(0, 7) + '-01';
   }
 
   function getStartOfYearNairobi() {
@@ -324,6 +334,7 @@
     document.getElementById('tab-year').classList.toggle('active', type === 'year');
     document.getElementById('weekly-chart-wrap').classList.toggle('hidden', type !== 'week');
     document.getElementById('yearly-chart-wrap').classList.toggle('hidden', type !== 'year');
+    document.getElementById('scoreboard-title').classList.toggle('hidden', type !== 'year');
     loadScoreboard();
   }
 
@@ -335,51 +346,94 @@
     document.getElementById('history-payments').classList.toggle('hidden', tab !== 'payments');
 
     const filterSelect = document.getElementById('search-type');
-    if (filterSelect.value !== 'all') {
-      filterSelect.value = tab;
+    if (tab === 'videos') {
+      if (filterSelect.value !== 'all' && filterSelect.value !== 'videos') {
+        filterSelect.value = 'all';
+      }
+    } else if (filterSelect.value === 'videos') {
+      filterSelect.value = 'payments';
     }
     applyProofFilters();
   }
 
   function syncProofTabFromFilter() {
     const type = document.getElementById('search-type').value;
-    if (type === 'videos' || type === 'payments') {
-      currentProofTab = type;
-      document.getElementById('proof-tab-videos').classList.toggle('active', type === 'videos');
-      document.getElementById('proof-tab-payments').classList.toggle('active', type === 'payments');
-      document.getElementById('history-videos').classList.toggle('hidden', type !== 'videos');
-      document.getElementById('history-payments').classList.toggle('hidden', type !== 'payments');
+    if (type === 'videos') {
+      currentProofTab = 'videos';
+    } else if (type === 'payments' || type === 'payments_to' || type === 'payments_from') {
+      currentProofTab = 'payments';
     }
+    document.getElementById('proof-tab-videos').classList.toggle('active', currentProofTab === 'videos');
+    document.getElementById('proof-tab-payments').classList.toggle('active', currentProofTab === 'payments');
+    document.getElementById('history-videos').classList.toggle('hidden', currentProofTab !== 'videos');
+    document.getElementById('history-payments').classList.toggle('hidden', currentProofTab !== 'payments');
     applyProofFilters();
   }
 
+  function getMonthlyPointsClass(rankIndex, pts) {
+    if (pts <= 20) return 'pts-red';
+    if (rankIndex === 0) return 'pts-green';
+    return 'pts-yellow';
+  }
+
   async function loadScoreboard() {
-    const startDate = currentBoard === 'week' ? getStartOfWeekNairobi() : getStartOfYearNairobi();
-    const { data: logs } = await sb.from('workout_logs')
-      .select('user_id, points, log_date')
-      .gte('log_date', startDate)
-      .order('log_date', { ascending: true });
+    if (currentBoard === 'week') {
+      const startDate = getStartOfWeekNairobi();
+      const { data: logs } = await sb.from('workout_logs')
+        .select('user_id, points, log_date')
+        .gte('log_date', startDate)
+        .order('log_date', { ascending: true });
 
-    const totals = {};
-    profiles.forEach(p => totals[p.id] = 0);
-    (logs || []).forEach(l => totals[l.user_id] = (totals[l.user_id] || 0) + l.points);
+      const totals = {};
+      profiles.forEach(p => totals[p.id] = 0);
+      (logs || []).forEach(l => totals[l.user_id] = (totals[l.user_id] || 0) + l.points);
 
-    const sorted = profiles
-      .map(p => ({ id: p.id, name: p.display_name, pts: totals[p.id] || 0 }))
+      const sorted = profiles
+        .map(p => ({ id: p.id, name: p.display_name, pts: totals[p.id] || 0 }))
+        .sort((a, b) => b.pts - a.pts);
+
+      document.getElementById('scoreboard').innerHTML = sorted
+        .map((row, i) => {
+          const medal = RANK_MEDALS[i] || `${i + 1}.`;
+          return `<div class="row"><span>${medal} ${escapeHtml(row.name)}</span><strong>${row.pts} pts</strong></div>`;
+        })
+        .join('');
+
+      renderWeeklyChart(sorted);
+      return;
+    }
+
+    const yearStart = getStartOfYearNairobi();
+    const monthStart = getStartOfMonthNairobi();
+
+    const [{ data: yearLogs }, { data: monthLogs }] = await Promise.all([
+      sb.from('workout_logs')
+        .select('user_id, points, log_date')
+        .gte('log_date', yearStart)
+        .order('log_date', { ascending: true }),
+      sb.from('workout_logs')
+        .select('user_id, points, log_date')
+        .gte('log_date', monthStart)
+        .order('log_date', { ascending: true })
+    ]);
+
+    const monthTotals = {};
+    profiles.forEach(p => monthTotals[p.id] = 0);
+    (monthLogs || []).forEach(l => monthTotals[l.user_id] = (monthTotals[l.user_id] || 0) + l.points);
+
+    const sortedMonth = profiles
+      .map(p => ({ id: p.id, name: p.display_name, pts: monthTotals[p.id] || 0 }))
       .sort((a, b) => b.pts - a.pts);
 
-    document.getElementById('scoreboard').innerHTML = sorted
+    document.getElementById('scoreboard').innerHTML = sortedMonth
       .map((row, i) => {
         const medal = RANK_MEDALS[i] || `${i + 1}.`;
-        return `<div class="row"><span>${medal} ${escapeHtml(row.name)}</span><strong>${row.pts} pts</strong></div>`;
+        const colorClass = getMonthlyPointsClass(i, row.pts);
+        return `<div class="row"><span>${medal} ${escapeHtml(row.name)}</span><strong class="${colorClass}">${row.pts} pts</strong></div>`;
       })
       .join('');
 
-    if (currentBoard === 'week') {
-      renderWeeklyChart(sorted);
-    } else {
-      renderYearlyChart(logs || []);
-    }
+    renderYearlyChart(yearLogs || []);
   }
 
   function renderWeeklyChart(sortedProfiles) {
@@ -594,9 +648,10 @@
       ...allPayments
         .filter(p => p.mpesa_message || p.is_paid)
         .map(p => ({
-          kind: 'payment',
+          fromName: (nameMap[p.from_user_id] || 'Unknown').toLowerCase(),
+          toName: (nameMap[p.to_user_id] || 'Unknown').toLowerCase(),
           date: p.paid_at || '',
-          searchText: `${nameMap[p.from_user_id] || ''} ${nameMap[p.to_user_id] || ''} ${p.period_label || ''} ${p.mpesa_message || ''}`.toLowerCase(),
+          extraText: `${p.period_label || ''} ${p.mpesa_message || ''}`.toLowerCase(),
           html: `
             <div class="pay-item">
               <div><strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong></div>
@@ -606,9 +661,10 @@
           `
         })),
       ...allMpesaProofs.map(m => ({
-        kind: 'mpesa',
+        fromName: (nameMap[m.user_id] || 'Unknown').toLowerCase(),
+        toName: (nameMap[m.to_user_id] || 'Unknown').toLowerCase(),
         date: m.proof_date || '',
-        searchText: `${nameMap[m.user_id] || ''} ${nameMap[m.to_user_id] || ''} ${m.proof_date || ''} ${m.mpesa_message || ''}`.toLowerCase(),
+        extraText: `${m.proof_date || ''} ${m.mpesa_message || ''}`.toLowerCase(),
         html: `
           <div class="pay-item">
             <div><strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')} → ${escapeHtml(nameMap[m.to_user_id] || 'Unknown')}</strong> • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span></div>
@@ -619,9 +675,17 @@
     ];
 
     const filteredPayments = paymentProofs.filter(item => {
-      const matchesDate = !dateFilter || item.date === dateFilter || item.searchText.includes(dateFilter);
-      const matchesText = !q || item.searchText.includes(q);
-      return matchesDate && matchesText;
+      const matchesDate = !dateFilter || item.date === dateFilter || item.extraText.includes(dateFilter);
+      if (!matchesDate) return false;
+      if (!q) return true;
+
+      if (type === 'payments_to') {
+        return item.fromName.includes(q);
+      }
+      if (type === 'payments_from') {
+        return item.toName.includes(q);
+      }
+      return item.fromName.includes(q) || item.toName.includes(q) || item.extraText.includes(q);
     });
 
     paymentContainer.innerHTML = filteredPayments.length === 0
