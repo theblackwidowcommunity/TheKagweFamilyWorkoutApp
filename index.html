@@ -146,6 +146,11 @@
     .goal-tick-btn { width: 30px; height: 30px; padding: 0; margin: 0; border-radius: 6px; font-size: 0.9rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; background: var(--card); color: var(--text); border: 1px solid var(--border); }
     .goal-tick-btn.checked { background: var(--paid); border-color: var(--paid); color: #FFF4D2; }
     .goal-timer { font-size: 0.75rem; font-weight: bold; padding: 3px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+
+    /* Styled Error Modal matching Family Tasks */
+    .error-modal { position: relative; width: 100%; max-width: 420px; display: flex; flex-direction: column; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 22px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .error-modal-body { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; color: var(--text); font-size: 0.95rem; line-height: 1.45; text-align: center; margin-bottom: 14px; }
+    .error-modal-actions button { margin-bottom: 0; }
   </style>
 </head>
 <body class="dark">
@@ -293,6 +298,18 @@
     </div>
   </div>
 
+  <!-- Styled Error Modal -->
+  <div id="error-modal-backdrop" class="modal-backdrop hidden" onclick="handleErrorBackdropClick(event)">
+    <div class="error-modal" role="dialog" aria-modal="true" aria-labelledby="error-modal-title">
+      <button type="button" class="secondary modal-close" aria-label="Close notice" onclick="closeErrorModal()">✕</button>
+      <h2 id="error-modal-title" class="modal-top-title" style="color:var(--danger);">~ PAYMENT REFUSED ~</h2>
+      <div id="error-modal-message" class="error-modal-body"></div>
+      <div class="error-modal-actions">
+        <button type="button" onclick="closeErrorModal()">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Family Meeting Tasks / Monthly Goals Modal -->
   <div id="goals-modal-backdrop" class="modal-backdrop hidden" onclick="handleBackdropClick(event)">
     <div id="goals-modal" class="goals-modal" role="dialog" aria-modal="true" aria-labelledby="goals-modal-top-title">
@@ -354,7 +371,6 @@
     prayer: { rotation: [...ROLE_ROTATION], current_index: 0, voted_user_ids: [] }
   };
 
-  // Mum is grey (#6B7280) so she stays visible in light mode
   const LINE_COLORS = ['#EE7022', '#6B7280', '#16A34A', '#2563EB'];
   const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const RANK_MEDALS = ['🥇', '🥈', '🥉', '🏅'];
@@ -365,6 +381,22 @@
     { quote: "small daily reps compound into an unfair advantage.", author: "unknown" },
     { quote: "consistency is how ordinary days turn into results.", author: "unknown" }
   ];
+
+  function showErrorModal(message, title = '~ PAYMENT REFUSED ~') {
+    document.getElementById('error-modal-title').textContent = title;
+    document.getElementById('error-modal-message').textContent = message;
+    document.getElementById('error-modal-backdrop').classList.remove('hidden');
+  }
+
+  function closeErrorModal() {
+    document.getElementById('error-modal-backdrop').classList.add('hidden');
+  }
+
+  function handleErrorBackdropClick(e) {
+    if (e.target.id === 'error-modal-backdrop') {
+      closeErrorModal();
+    }
+  }
 
   const yearHeadersPlugin = {
     id: 'yearHeaders',
@@ -763,8 +795,12 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !document.getElementById('goals-modal-backdrop').classList.contains('hidden')) {
-      closeGoalsModal();
+    if (e.key === 'Escape') {
+      if (!document.getElementById('error-modal-backdrop').classList.contains('hidden')) {
+        closeErrorModal();
+      } else if (!document.getElementById('goals-modal-backdrop').classList.contains('hidden')) {
+        closeGoalsModal();
+      }
     }
   });
 
@@ -873,11 +909,11 @@
   async function logWorkout() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) {
-      alert("Your session expired. Please log in again.");
+      showErrorModal("Your session expired. Please log in again.", "~ SESSION EXPIRED ~");
       return;
     }
     const url = document.getElementById('video-url').value.trim();
-    if (!url) return alert("Please paste a video link.");
+    if (!url) return showErrorModal("Please paste a video link.", "~ MISSING LINK ~");
     const today = getNairobiDate();
     const { error } = await sb.from('workout_logs').insert({
       user_id: session.user.id,
@@ -885,7 +921,7 @@
       points: 5,
       log_date: today
     });
-    if (error) return alert(error.message);
+    if (error) return showErrorModal(error.message, "~ LOG ERROR ~");
     document.getElementById('video-url').value = '';
     await loadData();
   }
@@ -1249,8 +1285,6 @@
     return rawOwed;
   }
 
-  // Returns frozen snapshot for a month, or creates & persists it once if missing.
-  // Refreshing the monthly board will NOT change existing frozen months.
   function getOrFreezeMonthSnapshot(monthKey) {
     const storageKey = getMonthSnapshotKey(monthKey);
     try {
@@ -1303,8 +1337,6 @@
     return combined;
   }
 
-  // Sums frozen obligations across all months, cancels mutual debts between pairs,
-  // then applies M-Pesa offsets so debts only decrease when M-Pesa proof is saved.
   function getNettedObligationsAcrossMonths() {
     const monthKeys = getAllMonthKeys();
     const cumulativeRaw = {};
@@ -1454,24 +1486,24 @@
     const amountRaw = document.getElementById('mpesa-amount').value;
     const msg = document.getElementById('mpesa-standalone-msg').value.trim();
 
-    if (!toUserId) return alert("Please select who you are paying before saving M-Pesa proof.");
+    if (!toUserId) return showErrorModal("Please select who you are paying before saving M-Pesa proof.");
     if (amountRaw === '' || !['0', '50', '100'].includes(amountRaw)) {
-      return alert("Please select how much you are paying ($0, $50, or $100).");
+      return showErrorModal("Please select how much you are paying ($0, $50, or $100).");
     }
-    if (!msg) return alert("Please paste an M-Pesa confirmation message.");
+    if (!msg) return showErrorModal("Please paste an M-Pesa confirmation message.");
 
     const selectedAmount = Number(amountRaw);
     const recipientName = profiles.find(p => p.id === toUserId)?.display_name || 'them';
     const remainingDebt = getRemainingDebtToRecipient(currentUser.id, toUserId);
 
     if (remainingDebt <= 0) {
-      return alert(`Refused: You currently owe ${recipientName} $0, so you can't save an M-Pesa payment proof to them.`);
+      return showErrorModal(`You currently owe ${recipientName} $0, so you can't save an M-Pesa payment proof to them.`);
     }
     if (selectedAmount <= 0) {
-      return alert(`Refused: Select an amount greater than $0 (you currently owe ${recipientName} $${remainingDebt}).`);
+      return showErrorModal(`Select an amount greater than $0 (you currently owe ${recipientName} $${remainingDebt}).`);
     }
     if (selectedAmount > remainingDebt) {
-      return alert(`Refused: You only owe ${recipientName} $${remainingDebt}, so you can't log a $${selectedAmount} payment.`);
+      return showErrorModal(`You only owe ${recipientName} $${remainingDebt}, so you can't log a $${selectedAmount} payment.`);
     }
 
     const taggedMsg = `[PAID: $${selectedAmount}] ${msg}`;
@@ -1484,7 +1516,7 @@
       proof_date: proofDate
     });
 
-    if (error) return alert(error.message);
+    if (error) return showErrorModal(error.message, "~ SAVE ERROR ~");
     applyMpesaCancellation(currentUser.id, toUserId, selectedAmount);
     document.getElementById('mpesa-recipient').value = '';
     document.getElementById('mpesa-amount').value = '';
