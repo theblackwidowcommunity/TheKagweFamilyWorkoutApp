@@ -69,7 +69,7 @@
     .tabs button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .mpesa-select-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
-    .filter-grid { display: grid; grid-template-columns: 1.3fr 1.15fr 1fr auto; gap: 8px; align-items: center; }
+    .filter-grid { display: grid; grid-template-columns: 1.5fr 1.15fr auto; gap: 8px; align-items: center; }
     @media (max-width: 600px) {
       .two-col { grid-template-columns: 1fr; }
       .mpesa-select-row { grid-template-columns: 1fr; }
@@ -79,10 +79,6 @@
     .col-total { margin-top: 8px; padding-top: 8px; border-top: 2px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
     .pay-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; gap: 8px; }
     .pay-item:last-child { border-bottom: none; }
-    .ledger-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    .ledger-toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .ledger-toolbar input[type="month"] { width: auto; margin-bottom: 0; padding: 6px 10px; font-size: 0.85rem; }
-    .lock-pill { font-size: 0.78rem; font-weight: bold; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
     .mpesa-box { margin-top: 6px; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }
     .chart-wrap { position: relative; height: 220px; width: 100%; margin-bottom: 12px; }
     .yearly-legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; }
@@ -224,16 +220,6 @@
     <!-- Payments: 2 Columns (Debt & Prize) -->
     <div class="card">
       <h2>Payments (Monthly Board Rules)</h2>
-      <div class="ledger-toolbar">
-        <div class="ledger-toolbar-group">
-          <input type="month" id="ledger-month" onchange="refreshMonthlyLedger()" />
-          <span id="ledger-lock-status" class="lock-pill">Live Monthly Board</span>
-        </div>
-        <div class="ledger-toolbar-group">
-          <button type="button" class="secondary small" id="lock-month-btn" onclick="toggleLockMonth()">Lock Month</button>
-          <button type="button" class="secondary small" onclick="resetMonthLedger()">Reset Month</button>
-        </div>
-      </div>
 
       <div class="two-col">
         <div class="col-box">
@@ -292,7 +278,6 @@
             <option value="payments_to">Payments (To)</option>
             <option value="payments_from">Payments (From)</option>
           </select>
-          <input type="date" id="search-date" onchange="applyProofFilters()" style="margin-bottom:0;" />
           <button class="secondary small" onclick="clearProofFilters()">Clear</button>
         </div>
       </div>
@@ -819,10 +804,6 @@
 
   async function init() {
     applyTheme(localStorage.getItem('kagwe_theme') || 'dark');
-    const monthInput = document.getElementById('ledger-month');
-    if (monthInput && !monthInput.value) {
-      monthInput.value = getNairobiDate().slice(0, 7);
-    }
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
@@ -1205,7 +1186,7 @@
 
   /* Monthly Linked Debt & Prize Ledger */
   function getLedgerMonthKey() {
-    return document.getElementById('ledger-month')?.value || getNairobiDate().slice(0, 7);
+    return getNairobiDate().slice(0, 7);
   }
 
   function getLedgerStorageKey(monthKey) {
@@ -1309,50 +1290,14 @@
     return netted;
   }
 
-  function toggleLockMonth() {
-    const monthKey = getLedgerMonthKey();
-    const state = loadLedgerState(monthKey);
-    if (!state.locked) {
-      const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
-      const pointsByUser = {};
-      profiles.forEach(p => pointsByUser[p.id] = 0);
-      monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
-      state.locked = true;
-      state.snapshot = computeRawObligationsForMonth(monthKey, pointsByUser);
-    } else {
-      state.locked = false;
-      state.snapshot = null;
-    }
-    saveLedgerState(monthKey, state);
-    refreshMonthlyLedger();
-  }
-
-  function resetMonthLedger() {
-    const monthKey = getLedgerMonthKey();
-    localStorage.removeItem(getLedgerStorageKey(monthKey));
-    refreshMonthlyLedger();
-  }
-
   function refreshMonthlyLedger() {
     const monthKey = getLedgerMonthKey();
     const state = loadLedgerState(monthKey);
-
-    const lockBtn = document.getElementById('lock-month-btn');
-    const lockPill = document.getElementById('ledger-lock-status');
-    if (lockBtn && lockPill) {
-      lockBtn.textContent = state.locked ? 'Unlock Month' : 'Lock Month';
-      lockPill.textContent = state.locked ? `Locked (${monthKey})` : `Live Monthly Board (${monthKey})`;
-    }
 
     const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
     const pointsByUser = {};
     profiles.forEach(p => pointsByUser[p.id] = 0);
     monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
-
-    const ranked = profiles
-      .map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 }))
-      .sort((a, b) => b.pts - a.pts);
-    const firstPlaceId = ranked[0]?.id || null;
 
     const baseObligations = state.locked && state.snapshot
       ? state.snapshot
@@ -1378,10 +1323,9 @@
     let totalDebt = 0;
     debtContainer.innerHTML = others.map(other => {
       const owed = netted[currentUser.id]?.[other.id] || 0;
-      const isFirstPlace = other.id === firstPlaceId;
       let label = '$0';
       let cls = 'pts-yellow';
-      if (!isFirstPlace && owed > 0) {
+      if (owed > 0) {
         totalDebt += owed;
         label = `-$${owed}`;
         cls = 'pts-red';
@@ -1399,7 +1343,7 @@
       const owedToMe = netted[other.id]?.[currentUser.id] || 0;
       let label = '$0';
       let cls = 'pts-yellow';
-      if (currentUser.id === firstPlaceId && owedToMe > 0) {
+      if (owedToMe > 0) {
         totalPrize += owedToMe;
         label = `+$${owedToMe}`;
         cls = 'pts-green';
@@ -1493,7 +1437,6 @@
   function applyProofFilters() {
     const q = document.getElementById('search-query').value.trim().toLowerCase();
     const type = document.getElementById('search-type').value;
-    const dateFilter = document.getElementById('search-date').value;
     const nameMap = Object.fromEntries(profiles.map(p => [p.id, p.display_name]));
 
     const videoContainer = document.getElementById('history-videos');
@@ -1510,9 +1453,7 @@
 
     const filteredVideos = allLogs.filter(l => {
       const name = (nameMap[l.user_id] || '').toLowerCase();
-      const matchesDate = !dateFilter || l.log_date === dateFilter;
-      const matchesText = !q || name.includes(q) || (l.video_url || '').toLowerCase().includes(q) || (l.log_date || '').includes(q);
-      return matchesDate && matchesText;
+      return !q || name.includes(q) || (l.video_url || '').toLowerCase().includes(q) || (l.log_date || '').includes(q);
     });
 
     videoContainer.innerHTML = filteredVideos.length === 0
@@ -1535,7 +1476,6 @@
           return {
             fromName: (nameMap[p.from_user_id] || '').toLowerCase(),
             toName: (nameMap[p.to_user_id] || '').toLowerCase(),
-            date: p.paid_at || '',
             extraText: `${p.period_label || ''} ${amtLabel} ${p.mpesa_message || ''}`.toLowerCase(),
             html: `
               <div class="pay-item" style="display:block;">
@@ -1557,7 +1497,6 @@
         return {
           fromName: (nameMap[m.user_id] || '').toLowerCase(),
           toName: (nameMap[m.to_user_id] || '').toLowerCase(),
-          date: m.proof_date || '',
           extraText: `${m.proof_date || ''} ${amtLabel} ${cleanMsg}`.toLowerCase(),
           html: `
             <div class="pay-item" style="display:block;">
@@ -1574,19 +1513,9 @@
     ];
 
     const filteredPayments = paymentProofs.filter(item => {
-      const matchesDate = !dateFilter || item.date === dateFilter || item.extraText.includes(dateFilter);
-      if (!matchesDate) return false;
-
-      if (type === 'payments_to') {
-        if (!q) return true;
-        return item.toName.includes(q);
-      }
-      if (type === 'payments_from') {
-        if (!q) return true;
-        return item.fromName.includes(q);
-      }
-      if (!q) return true;
-      return item.fromName.includes(q) || item.toName.includes(q) || item.extraText.includes(q);
+      if (type === 'payments_to') return !q || item.toName.includes(q);
+      if (type === 'payments_from') return !q || item.fromName.includes(q);
+      return !q || item.fromName.includes(q) || item.toName.includes(q) || item.extraText.includes(q);
     });
 
     paymentContainer.innerHTML = filteredPayments.length === 0
@@ -1597,7 +1526,6 @@
   function clearProofFilters() {
     document.getElementById('search-query').value = '';
     document.getElementById('search-type').value = 'all';
-    document.getElementById('search-date').value = '';
     applyProofFilters();
   }
 
