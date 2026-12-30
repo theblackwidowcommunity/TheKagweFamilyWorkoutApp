@@ -55,6 +55,7 @@
     button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
     button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
     button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
+    button.theme-toggle-btn { width: 38px; height: 34px; padding: 0; margin: 0; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
     .top-actions { display: flex; gap: 8px; align-items: center; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 8px; }
     .row:last-child { border-bottom: none; }
@@ -154,7 +155,7 @@
   <div id="auth-view" class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
-      <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Light Mode</button>
+      <button class="secondary theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">☀️</button>
     </div>
     <p style="color: var(--muted); font-size: 0.9rem;">Private 4-player challenge (Nairobi Time).</p>
     <input type="email" id="email" placeholder="Email" />
@@ -168,7 +169,7 @@
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
       <div class="top-actions">
-        <button class="secondary small theme-toggle-btn" onclick="toggleTheme()">Light Mode</button>
+        <button class="secondary theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">☀️</button>
         <button class="secondary small" onclick="logout()">Logout</button>
       </div>
     </div>
@@ -370,25 +371,25 @@
       if (!chartArea || !x) return;
 
       const palette = getChartPalette();
+      const colWidth = x.getPixelForValue(1) - x.getPixelForValue(0) || 48;
+
       ctx.save();
       ctx.font = 'bold 12px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
 
       yearsMeta.forEach(({ year, startIndex, endIndex }, i) => {
-        const startX = x.getPixelForValue(startIndex);
-        const endX = x.getPixelForValue(endIndex);
+        const startX = x.getPixelForValue(startIndex) - colWidth / 2;
+        const endX = x.getPixelForValue(endIndex) + colWidth / 2;
         const centerX = (startX + endX) / 2;
 
         if (i > 0) {
-          const prevEndX = x.getPixelForValue(yearsMeta[i - 1].endIndex);
-          const dividerX = (prevEndX + startX) / 2;
           ctx.beginPath();
           ctx.strokeStyle = palette.grid;
           ctx.lineWidth = 1.5;
           ctx.setLineDash([4, 4]);
-          ctx.moveTo(dividerX, chartArea.top - 18);
-          ctx.lineTo(dividerX, chartArea.bottom);
+          ctx.moveTo(startX, chartArea.top - 18);
+          ctx.lineTo(startX, chartArea.bottom);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -404,7 +405,10 @@
     const isDark = mode !== 'light';
     document.body.classList.toggle('dark', isDark);
     document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
-      btn.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+      btn.textContent = isDark ? '☀️' : '🌙';
+      const label = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
     });
     localStorage.setItem('kagwe_theme', isDark ? 'dark' : 'light');
     if (currentUser && profiles.length) {
@@ -923,6 +927,12 @@
     applyProofFilters();
   }
 
+  function getWeeklyPointsClass(pts) {
+    if (pts <= 0) return 'pts-red';
+    if (pts >= 10) return 'pts-green';
+    return 'pts-yellow';
+  }
+
   function getMonthlyPointsClass(rankIndex, pts) {
     if (pts <= 20) return 'pts-red';
     if (rankIndex === 0) return 'pts-green';
@@ -948,7 +958,8 @@
       document.getElementById('scoreboard').innerHTML = sorted
         .map((row, i) => {
           const medal = RANK_MEDALS[i] || `${i + 1}.`;
-          return `<div class="row"><span>${medal} ${escapeHtml(row.name)}</span><strong>${row.pts} pts</strong></div>`;
+          const colorClass = getWeeklyPointsClass(row.pts);
+          return `<div class="row"><span>${medal} ${escapeHtml(row.name)}</span><strong class="${colorClass}">${row.pts} pts</strong></div>`;
         })
         .join('');
 
@@ -1022,8 +1033,9 @@
     const palette = getChartPalette();
     const currentYear = parseInt(getNairobiDate().slice(0, 4), 10);
 
-    let minYear = currentYear;
-    let maxYear = currentYear;
+    // Always include 2025 through currentYear (or earlier if logs exist)
+    let minYear = Math.min(currentYear, 2025);
+    let maxYear = Math.max(currentYear, 2025);
     (logs || []).forEach(l => {
       const y = parseInt((l.log_date || '').slice(0, 4), 10);
       if (!Number.isNaN(y)) {
@@ -1050,7 +1062,7 @@
     const inner = document.getElementById('yearly-chart-inner');
     const scrollWrap = document.getElementById('yearly-chart-wrap');
     const legendEl = document.getElementById('yearly-legend');
-    const minPxWidth = Math.max(labels.length * 52, 600);
+    const minPxWidth = Math.max(labels.length * 56, 640);
     if (inner) {
       inner.style.width = `${minPxWidth}px`;
     }
@@ -1098,7 +1110,7 @@
       `).join('');
     }
 
-    // Sticky Y-axis chart so numbers (including 10) never get cut off when scrolling
+    // Sticky Y-axis chart with horizontal gridlines aligned to the scrollable graph
     const yCtx = document.getElementById('yearlyYAxisChart').getContext('2d');
     if (yearlyYAxisInstance) yearlyYAxisInstance.destroy();
     yearlyYAxisInstance = new Chart(yCtx, {
@@ -1117,6 +1129,7 @@
         plugins: { legend: { display: false }, tooltip: { enabled: false } },
         scales: {
           x: {
+            offset: true,
             ticks: { color: 'transparent', maxRotation: 0, autoSkip: false },
             grid: { display: false },
             border: { color: 'transparent' }
@@ -1125,7 +1138,7 @@
             min: 0,
             max: yMax,
             ticks: { color: palette.tick, stepSize: 5, padding: 6 },
-            grid: { display: false },
+            grid: { display: true, color: palette.grid },
             border: { color: 'transparent' }
           }
         }
@@ -1142,19 +1155,24 @@
         responsive: true,
         maintainAspectRatio: false,
         layout: {
-          padding: { top: 28, left: 4 }
+          padding: { top: 28, left: 0, right: 8 }
         },
         plugins: {
           legend: { display: false },
           yearHeaders: { years: yearsMeta }
         },
         scales: {
-          x: { ticks: { color: palette.tick }, grid: { color: palette.grid } },
+          x: {
+            offset: true,
+            ticks: { color: palette.tick },
+            grid: { display: true, color: palette.grid }
+          },
           y: {
             min: 0,
             max: yMax,
-            display: false,
-            ticks: { stepSize: 5 }
+            ticks: { display: false, stepSize: 5 },
+            grid: { display: true, color: palette.grid },
+            border: { color: 'transparent' }
           }
         }
       }
