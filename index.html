@@ -871,11 +871,16 @@
   }
 
   async function logWorkout() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) {
+      alert("Your session expired. Please log in again.");
+      return;
+    }
     const url = document.getElementById('video-url').value.trim();
     if (!url) return alert("Please paste a video link.");
     const today = getNairobiDate();
     const { error } = await sb.from('workout_logs').insert({
-      user_id: currentUser.id,
+      user_id: session.user.id,
       video_url: url,
       points: 5,
       log_date: today
