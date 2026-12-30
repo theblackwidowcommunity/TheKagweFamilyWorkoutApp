@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>The Kagwe's Workout App</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#EE7022" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>The Kagwe's Workout App</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
@@ -44,7 +44,15 @@
       --chart-tick: #FFC15C;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; max-width: 680px; margin-inline: auto; transition: background 0.2s ease, color 0.2s ease; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      max-width: 680px;
+      margin-inline: auto;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
     .card { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; border: 1px solid var(--border); }
     h1, h2, h3 { margin: 0 0 12px 0; }
     h1 { font-size: 1.25rem; }
@@ -52,16 +60,18 @@
     h3 { font-size: 0.9rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     a { color: var(--link); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    input, select, textarea, button { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; font-size: 0.95rem; }
+    input, select, textarea, button { width: 100%; min-height: 44px; padding: 11px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; font-size: 0.95rem; }
     input, select, textarea { background: var(--input-bg); color: var(--text); }
-    textarea { resize: vertical; min-height: 70px; font-family: inherit; }
-    button { background: var(--accent); color: var(--accent-text); font-weight: bold; cursor: pointer; border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 76px; font-family: inherit; }
+    button { background: var(--accent); color: var(--accent-text); font-weight: bold; cursor: pointer; border-color: var(--accent); touch-action: manipulation; }
     button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
     button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
-    button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
-    button.theme-toggle-btn { width: 38px; height: 34px; padding: 0; margin: 0; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
-    .top-actions { display: flex; gap: 8px; align-items: center; }
-    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 8px; }
+    button.small { width: auto; min-height: 44px; padding: 8px 14px; margin: 0; font-size: 0.85rem; }
+    button.theme-toggle-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .top-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 8px; min-width: 0; }
     .row:last-child { border-bottom: none; }
     .pts-green { color: var(--paid); font-weight: bold; }
     .pts-yellow { color: #B45309; font-weight: bold; }
@@ -79,7 +89,7 @@
       .mpesa-select-row { grid-template-columns: 1fr; }
       .filter-grid { grid-template-columns: 1fr; }
     }
-    .col-box { background: var(--surface); padding: 12px; border-radius: 10px; border: 1px solid var(--border); display: flex; flex-direction: column; }
+    .col-box { background: var(--surface); padding: 12px; border-radius: 10px; border: 1px solid var(--border); display: flex; flex-direction: column; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .col-total { margin-top: 8px; padding-top: 8px; border-top: 2px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
     .pay-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; gap: 8px; }
     .pay-item:last-child { border-bottom: none; }
@@ -90,18 +100,18 @@
     .yearly-legend-swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
     .yearly-chart-shell { display: flex; align-items: stretch; width: 100%; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
     .yearly-y-axis-wrap { position: relative; width: 52px; flex-shrink: 0; height: 275px; background: var(--surface); border-right: 1px solid var(--border); z-index: 2; }
-    .yearly-scroll-wrap { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; }
+    .yearly-scroll-wrap { flex: 1; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; overflow-y: hidden; padding-bottom: 6px; }
     .yearly-scroll-inner { position: relative; height: 275px; min-width: 100%; }
-    .history-list { max-height: 280px; overflow-y: auto; padding-right: 4px; }
+    .history-list { max-height: 280px; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-right: 4px; }
     .greeting-banner { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 0.95rem; line-height: 1.45; }
     .greeting-quote { color: var(--muted); font-style: italic; }
     .goals-trigger-wrap { margin-bottom: 16px; }
     .goals-trigger-wrap button { margin-bottom: 0; letter-spacing: 0.04em; background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
     /* Fixed-size Family Meeting Tasks / Monthly Goals Modal */
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .modal-backdrop { position: fixed; inset: 0; width: 100%; height: 100dvh; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); z-index: 1000; overflow-y: auto; }
     .modal-backdrop.hidden { display: none; }
-    .goals-modal { position: relative; width: 100%; max-width: 480px; height: 520px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .goals-modal { position: relative; width: 100%; max-width: 480px; height: min(560px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
     .goals-modal.celebrating { animation: modalPulse 0.9s ease; box-shadow: 0 0 0 3px var(--paid), 0 0 36px rgba(74, 222, 128, 0.65); }
     @keyframes modalPulse {
       0% { transform: scale(1); }
@@ -124,35 +134,38 @@
       80% { opacity: 1; }
       100% { transform: translate3d(var(--drift, 0px), 520px, 0) rotate(var(--spin, 540deg)); opacity: 0; }
     }
-    .modal-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; z-index: 25; }
-    .modal-top-title { text-align: center; margin: 0 28px 10px 28px; font-size: 1.05rem; letter-spacing: 0.06em; color: var(--text); }
+    .modal-close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; z-index: 25; }
+    .modal-top-title { text-align: center; margin: 0 44px 10px 44px; font-size: 1.05rem; letter-spacing: 0.06em; color: var(--text); }
     .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px 0; }
+    @media (max-width: 440px) {
+      .meeting-roles { grid-template-columns: 1fr; }
+    }
     .role-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .role-info { min-width: 0; text-align: left; }
     .role-label { font-size: 0.72rem; font-weight: bold; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
     .role-name { font-size: 0.95rem; font-weight: bold; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .role-votes { font-size: 0.7rem; color: var(--muted); }
-    .role-next-btn { width: 36px; height: 36px; flex-shrink: 0; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+    .role-next-btn { width: 44px; height: 44px; min-height: 44px; flex-shrink: 0; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
     .role-next-btn.voted { background: var(--paid); border-color: var(--paid); color: #FFF4D2; }
     .goals-title { text-align: center; margin: 2px 0 6px 0; font-size: 1.1rem; letter-spacing: 0.06em; color: var(--text); }
     .goals-reminder { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0; line-height: 1.35; }
     .goals-add-row { display: flex; gap: 8px; margin-bottom: 10px; flex-shrink: 0; }
     .goals-add-row input { margin-bottom: 0; flex: 1; }
     .goals-add-row button { width: auto; margin-bottom: 0; padding: 0 16px; }
-    .goals-list { flex: 1; min-height: 0; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
-    .goal-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .goals-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+    .goal-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .goal-item:last-child { border-bottom: none; }
-    .goal-main { flex: 1; min-width: 0; }
+    .goal-main { flex: 1 1 160px; min-width: 0; }
     .goal-text { font-size: 0.92rem; word-break: break-word; }
     .goal-text.completed { text-decoration: line-through; opacity: 0.65; }
     .goal-edit-input { margin-bottom: 0; padding: 7px 9px; font-size: 0.9rem; }
     .goal-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-    .goal-tick-btn { width: 30px; height: 30px; padding: 0; margin: 0; border-radius: 6px; font-size: 0.9rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .goal-tick-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 8px; font-size: 0.95rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; background: var(--card); color: var(--text); border: 1px solid var(--border); }
     .goal-tick-btn.checked { background: var(--paid); border-color: var(--paid); color: #FFF4D2; }
-    .goal-timer { font-size: 0.75rem; font-weight: bold; padding: 3px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+    .goal-timer { font-size: 0.75rem; font-weight: bold; padding: 6px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
 
     /* Styled Error Modal matching Family Tasks */
-    .error-modal { position: relative; width: 100%; max-width: 420px; display: flex; flex-direction: column; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 22px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .error-modal { position: relative; width: 100%; max-width: 420px; max-height: calc(100dvh - 32px); overflow-y: auto; display: flex; flex-direction: column; background: var(--card); border: 2px solid var(--border); border-radius: 16px; padding: 22px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
     .error-modal-body { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; color: var(--text); font-size: 0.95rem; line-height: 1.45; text-align: center; margin-bottom: 14px; }
     .error-modal-actions button { margin-bottom: 0; }
   </style>
@@ -161,22 +174,23 @@
 
   <!-- Login View -->
   <div id="auth-view" class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <div class="top-header">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
       <button class="secondary theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">☀️</button>
     </div>
     <p style="color: var(--muted); font-size: 0.9rem;">Private 4-player challenge (Nairobi Time).</p>
-    <input type="email" id="email" placeholder="Email" />
-    <input type="password" id="password" placeholder="Password" />
+    <input type="email" id="email" placeholder="Email" autocomplete="email" />
+    <input type="password" id="password" placeholder="Password" autocomplete="current-password" />
     <button onclick="login()">Sign In</button>
     <p id="auth-error" style="color:var(--danger); font-size:0.85rem;"></p>
   </div>
 
   <!-- Main App View -->
   <div id="app-view" class="hidden">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+    <div class="top-header">
       <h1 style="margin:0;">The Kagwe's Workout App</h1>
       <div class="top-actions">
+        <button id="push-btn" class="secondary small" onclick="enablePushNotifications()">Enable Alerts</button>
         <button class="secondary theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">☀️</button>
         <button class="secondary small" onclick="logout()">Logout</button>
       </div>
@@ -223,7 +237,7 @@
         </div>
       </div>
       <h3 id="scoreboard-title" class="hidden">Monthly Board</h3>
-      <div id="scoreboard"></div>
+      <div id="scoreboard" class="table-scroll"></div>
     </div>
 
     <!-- Payments: 2 Columns (Debt & Prize) -->
@@ -355,6 +369,7 @@
 <script>
   const SUPABASE_URL = "https://rvosupzidovdoshyccee.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_oY9AY3I0IQbh2C7ghRBkVQ_vEzTCQzw";
+  const VAPID_PUBLIC_KEY = "YOUR_VAPID_PUBLIC_KEY";
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   let currentUser = null;
@@ -385,6 +400,81 @@
     { quote: "small daily reps compound into an unfair advantage.", author: "unknown" },
     { quote: "consistency is how ordinary days turn into results.", author: "unknown" }
   ];
+
+  function getActorName(userId = currentUser?.id) {
+    const me = profiles.find(p => p.id === userId);
+    return me?.display_name || currentUser?.email?.split('@')[0] || 'Family member';
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+  }
+
+  async function syncPushButtonState() {
+    const btn = document.getElementById('push-btn');
+    if (!btn) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      btn.textContent = 'Alerts N/A';
+      btn.disabled = true;
+      return;
+    }
+    const reg = await navigator.serviceWorker.getRegistration('./sw.js');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (Notification.permission === 'granted' && sub) {
+      btn.textContent = 'Alerts On ✓';
+    } else {
+      btn.textContent = 'Enable Alerts';
+    }
+  }
+
+  async function enablePushNotifications() {
+    if (!currentUser) return showErrorModal("Sign in first before enabling alerts.", "~ SIGN IN REQUIRED ~");
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return showErrorModal("Push notifications are not supported on this browser.", "~ PUSH UNAVAILABLE ~");
+    }
+    if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY === "YOUR_VAPID_PUBLIC_KEY") {
+      return showErrorModal("Add your VAPID_PUBLIC_KEY in index.html before enabling push alerts.", "~ SETUP NEEDED ~");
+    }
+
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      return showErrorModal("Notifications were blocked. Enable them in your phone/browser settings.", "~ PERMISSION DENIED ~");
+    }
+
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    const existing = await reg.pushManager.getSubscription();
+    const sub = existing || await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+    });
+
+    const json = sub.toJSON();
+    const { error } = await sb.from('push_subscriptions').upsert({
+      user_id: currentUser.id,
+      endpoint: json.endpoint,
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+      user_agent: navigator.userAgent,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'endpoint' });
+
+    if (error) return showErrorModal(error.message, "~ SUBSCRIPTION ERROR ~");
+    await syncPushButtonState();
+    showErrorModal("Push alerts are active on this device for all 4 family accounts.", "~ ALERTS ENABLED ~");
+  }
+
+  async function notifyFamily({ title, body, tag }) {
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return;
+      await sb.functions.invoke('send-push', {
+        body: { title, body, tag, actor_id: currentUser?.id || null }
+      });
+    } catch (_) {}
+  }
 
   function showErrorModal(message, title = '~ PAYMENT REFUSED ~') {
     document.getElementById('error-modal-title').textContent = title;
@@ -507,7 +597,6 @@
     return LINE_COLORS[(idx >= 0 ? idx : 0) % LINE_COLORS.length];
   }
 
-  /* Shared Activity & Prayer Rotation (4-account consensus) */
   function loadLocalMeetingRoles() {
     try {
       const raw = localStorage.getItem('kagwe_shared_meeting_roles');
@@ -585,11 +674,7 @@
       nextVotes = [];
     }
 
-    meetingRoles[key] = {
-      ...role,
-      current_index: nextIndex,
-      voted_user_ids: nextVotes
-    };
+    meetingRoles[key] = { ...role, current_index: nextIndex, voted_user_ids: nextVotes };
     saveLocalMeetingRoles();
     renderMeetingRoles();
 
@@ -604,7 +689,6 @@
     } catch (_) {}
   }
 
-  /* Family Meeting Tasks / Monthly Goals Helpers */
   function getGoalsStorageKey() {
     const monthKey = getNairobiDate().slice(0, 7);
     const userKey = currentUser?.id || 'guest';
@@ -679,8 +763,10 @@
   function toggleGoalCompleted(id) {
     const goals = loadMonthlyGoals();
     let becameCompleted = false;
+    let goalText = '';
     const updated = goals.map(g => {
       if (g.id !== id) return g;
+      goalText = g.text;
       const next = !g.completed;
       if (next) becameCompleted = true;
       return { ...g, completed: next };
@@ -690,6 +776,11 @@
     renderMonthlyGoals();
     if (becameCompleted) {
       triggerModalCelebration();
+      notifyFamily({
+        title: "Goal Completed ✓",
+        body: `${getActorName()} ticked off: "${goalText}"`,
+        tag: "goal-completed"
+      });
     }
   }
 
@@ -729,6 +820,11 @@
     saveMonthlyGoals(sortGoalsUnmarkedFirst(goals));
     input.value = '';
     renderMonthlyGoals();
+    notifyFamily({
+      title: "New Family Meeting Goal",
+      body: `${getActorName()} added: "${text}"`,
+      tag: "goal-added"
+    });
   }
 
   function startEditGoal(id) {
@@ -836,14 +932,16 @@
   }
 
   function renderGreeting({ quote, author }) {
-    const me = profiles.find(p => p.id === currentUser?.id);
-    const name = me?.display_name || currentUser?.email?.split('@')[0] || 'there';
+    const name = getActorName();
     document.getElementById('greeting-banner').innerHTML =
       `<strong>Hey ${escapeHtml(name)}:</strong> <span class="greeting-quote">"${escapeHtml(quote)}" ~ ${escapeHtml(author || 'unknown')}</span>`;
   }
 
   async function init() {
     applyTheme(localStorage.getItem('kagwe_theme') || 'dark');
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').then(syncPushButtonState).catch(() => {});
+    }
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
       currentUser = session.user;
@@ -852,6 +950,7 @@
       const quotePromise = fetchRandomQuote();
       await loadData();
       renderGreeting(await quotePromise);
+      await syncPushButtonState();
     }
   }
 
@@ -928,6 +1027,11 @@
     if (error) return showErrorModal(error.message, "~ LOG ERROR ~");
     document.getElementById('video-url').value = '';
     await loadData();
+    notifyFamily({
+      title: "Workout Logged (+5 pts)",
+      body: `${getActorName()} posted today's workout video.`,
+      tag: "workout-logged"
+    });
   }
 
   function switchBoard(type) {
@@ -1013,15 +1117,9 @@
     }
 
     const monthStart = getStartOfMonthNairobi();
-
     const [{ data: allYearLogs }, { data: monthLogs }] = await Promise.all([
-      sb.from('workout_logs')
-        .select('user_id, points, log_date')
-        .order('log_date', { ascending: true }),
-      sb.from('workout_logs')
-        .select('user_id, points, log_date')
-        .gte('log_date', monthStart)
-        .order('log_date', { ascending: true })
+      sb.from('workout_logs').select('user_id, points, log_date').order('log_date', { ascending: true }),
+      sb.from('workout_logs').select('user_id, points, log_date').gte('log_date', monthStart).order('log_date', { ascending: true })
     ]);
 
     const monthTotals = {};
@@ -1045,20 +1143,16 @@
 
   function renderWeeklyChart(sortedProfiles) {
     const palette = getChartPalette();
-    const labels = sortedProfiles.map(p => p.name);
-    const data = sortedProfiles.map(p => p.pts);
-    const colors = sortedProfiles.map(p => getProfileColor(p.id));
-
     const ctx = document.getElementById('weeklyChart').getContext('2d');
     if (weeklyChartInstance) weeklyChartInstance.destroy();
     weeklyChartInstance = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels,
+        labels: sortedProfiles.map(p => p.name),
         datasets: [{
           label: 'Weekly Points',
-          data,
-          backgroundColor: colors,
+          data: sortedProfiles.map(p => p.pts),
+          backgroundColor: sortedProfiles.map(p => getProfileColor(p.id)),
           borderRadius: 6
         }]
       },
@@ -1077,7 +1171,6 @@
   function renderYearlyChart(logs) {
     const palette = getChartPalette();
     const currentYear = parseInt(getNairobiDate().slice(0, 4), 10);
-
     let minYear = Math.min(currentYear, 2025);
     let maxYear = Math.max(currentYear, 2025);
     (logs || []).forEach(l => {
@@ -1091,7 +1184,6 @@
     const labels = [];
     const monthKeys = [];
     const yearsMeta = [];
-
     for (let y = minYear; y <= maxYear; y++) {
       const startIndex = labels.length;
       for (let m = 0; m < 12; m++) {
@@ -1102,49 +1194,29 @@
     }
 
     const monthIndexMap = Object.fromEntries(monthKeys.map((k, i) => [k, i]));
-
     const inner = document.getElementById('yearly-chart-inner');
     const scrollWrap = document.getElementById('yearly-chart-wrap');
     const legendEl = document.getElementById('yearly-legend');
-    const minPxWidth = Math.max(labels.length * 56, 640);
-    if (inner) {
-      inner.style.width = `${minPxWidth}px`;
-    }
+    if (inner) inner.style.width = `${Math.max(labels.length * 56, 640)}px`;
 
     let maxCumulativeVal = 10;
     const datasets = profiles.map((p, idx) => {
       const monthlyTotals = Array(labels.length).fill(0);
       (logs || []).filter(l => l.user_id === p.id).forEach(l => {
-        const key = (l.log_date || '').slice(0, 7);
-        const mIdx = monthIndexMap[key];
-        if (mIdx !== undefined) {
-          monthlyTotals[mIdx] += l.points;
-        }
+        const mIdx = monthIndexMap[(l.log_date || '').slice(0, 7)];
+        if (mIdx !== undefined) monthlyTotals[mIdx] += l.points;
       });
-
       let runningTotal = 0;
       const cumulative = monthlyTotals.map(pts => {
         runningTotal += pts;
         if (runningTotal > maxCumulativeVal) maxCumulativeVal = runningTotal;
         return runningTotal;
       });
-
-      const color = (p.display_name || '').trim().toLowerCase() === 'mum'
-        ? '#6B7280'
-        : LINE_COLORS[idx % LINE_COLORS.length];
-
-      return {
-        label: p.display_name,
-        data: cumulative,
-        borderColor: color,
-        backgroundColor: color,
-        tension: 0.2,
-        fill: false
-      };
+      const color = (p.display_name || '').trim().toLowerCase() === 'mum' ? '#6B7280' : LINE_COLORS[idx % LINE_COLORS.length];
+      return { label: p.display_name, data: cumulative, borderColor: color, backgroundColor: color, tension: 0.2, fill: false };
     });
 
     const yMax = Math.ceil(maxCumulativeVal / 5) * 5;
-
     if (legendEl) {
       legendEl.innerHTML = datasets.map(ds => `
         <span class="yearly-legend-item" style="color:${palette.text};">
@@ -1158,30 +1230,14 @@
     if (yearlyYAxisInstance) yearlyYAxisInstance.destroy();
     yearlyYAxisInstance = new Chart(yCtx, {
       type: 'line',
-      data: {
-        labels: [''],
-        datasets: [{ data: [0], borderColor: 'transparent', pointRadius: 0 }]
-      },
+      data: { labels: [''], datasets: [{ data: [0], borderColor: 'transparent', pointRadius: 0 }] },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
+        responsive: true, maintainAspectRatio: false, animation: false,
         layout: { padding: { top: 28, right: 0, bottom: 0, left: 0 } },
         plugins: { legend: { display: false }, tooltip: { enabled: false } },
         scales: {
-          x: {
-            offset: true,
-            ticks: { color: 'transparent', maxRotation: 0, autoSkip: false },
-            grid: { display: false },
-            border: { color: 'transparent' }
-          },
-          y: {
-            min: 0,
-            max: yMax,
-            ticks: { color: palette.tick, stepSize: 5, padding: 6 },
-            grid: { display: true, color: palette.grid },
-            border: { color: 'transparent' }
-          }
+          x: { offset: true, ticks: { color: 'transparent', maxRotation: 0, autoSkip: false }, grid: { display: false }, border: { color: 'transparent' } },
+          y: { min: 0, max: yMax, ticks: { color: palette.tick, stepSize: 5, padding: 6 }, grid: { display: true, color: palette.grid }, border: { color: 'transparent' } }
         }
       }
     });
@@ -1193,68 +1249,38 @@
       data: { labels, datasets },
       plugins: [yearHeadersPlugin],
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false,
         layout: { padding: { top: 28, left: 0, right: 8 } },
-        plugins: {
-          legend: { display: false },
-          yearHeaders: { years: yearsMeta }
-        },
+        plugins: { legend: { display: false }, yearHeaders: { years: yearsMeta } },
         scales: {
-          x: {
-            offset: true,
-            ticks: { color: palette.tick },
-            grid: { display: true, color: palette.grid }
-          },
-          y: {
-            min: 0,
-            max: yMax,
-            ticks: { display: false, stepSize: 5 },
-            grid: { display: true, color: palette.grid },
-            border: { color: 'transparent' }
-          }
+          x: { offset: true, ticks: { color: palette.tick }, grid: { display: true, color: palette.grid } },
+          y: { min: 0, max: yMax, ticks: { display: false, stepSize: 5 }, grid: { display: true, color: palette.grid }, border: { color: 'transparent' } }
         }
       }
     });
 
     if (scrollWrap) {
-      requestAnimationFrame(() => {
-        scrollWrap.scrollLeft = scrollWrap.scrollWidth;
-      });
+      requestAnimationFrame(() => { scrollWrap.scrollLeft = scrollWrap.scrollWidth; });
     }
   }
 
-  /* Frozen Monthly Snapshots + Cross-Month Debt Netting + M-Pesa Offsets */
-  function getLedgerMonthKey() {
-    return getNairobiDate().slice(0, 7);
-  }
-
-  function getMonthSnapshotKey(monthKey) {
-    return `kagwe_month_snapshot_${monthKey}`;
-  }
-
-  function getMpesaOffsetsKey() {
-    return 'kagwe_mpesa_offsets_global';
-  }
+  function getLedgerMonthKey() { return getNairobiDate().slice(0, 7); }
+  function getMonthSnapshotKey(monthKey) { return `kagwe_month_snapshot_${monthKey}`; }
+  function getMpesaOffsetsKey() { return 'kagwe_mpesa_offsets_global'; }
 
   function loadMpesaOffsets() {
     try {
       const raw = localStorage.getItem(getMpesaOffsetsKey());
       const parsed = raw ? JSON.parse(raw) : {};
       return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (_) {
-      return {};
-    }
+    } catch (_) { return {}; }
   }
 
-  function saveMpesaOffsets(offsets) {
-    localStorage.setItem(getMpesaOffsetsKey(), JSON.stringify(offsets));
-  }
+  function saveMpesaOffsets(offsets) { localStorage.setItem(getMpesaOffsetsKey(), JSON.stringify(offsets)); }
 
   function parseProofSelectedAmount(msg) {
     const tagMatch = (msg || '').match(/\[PAID:\s*\$?(0|50|100)\]/i);
-    if (tagMatch) return Number(tagMatch[1]);
-    return null;
+    return tagMatch ? Number(tagMatch[1]) : null;
   }
 
   function stripProofAmountTag(msg) {
@@ -1262,30 +1288,22 @@
   }
 
   function computeMonthRawObligations(monthKey, pointsByUser) {
-    const ranked = profiles
-      .map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 }))
-      .sort((a, b) => b.pts - a.pts);
-
+    const ranked = profiles.map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 })).sort((a, b) => b.pts - a.pts);
     const firstPlaceId = ranked[0]?.id || null;
     const rawOwed = {};
     profiles.forEach(p => { rawOwed[p.id] = {}; });
-
     if (!firstPlaceId) return rawOwed;
 
     profiles.forEach(p => {
       if (p.id === firstPlaceId) return;
-      const pts = pointsByUser[p.id] || 0;
-      const penalty = pts < 20 ? 100 : 50;
-      rawOwed[p.id][firstPlaceId] = penalty;
+      rawOwed[p.id][firstPlaceId] = (pointsByUser[p.id] || 0) < 20 ? 100 : 50;
     });
 
     allPayments.forEach(pay => {
       if (!pay.is_paid && (pay.period_label || '').includes(monthKey) && pay.from_user_id && pay.to_user_id) {
-        const amt = Number(pay.amount_ksh) || 0;
-        rawOwed[pay.from_user_id][pay.to_user_id] = (rawOwed[pay.from_user_id][pay.to_user_id] || 0) + amt;
+        rawOwed[pay.from_user_id][pay.to_user_id] = (rawOwed[pay.from_user_id][pay.to_user_id] || 0) + (Number(pay.amount_ksh) || 0);
       }
     });
-
     return rawOwed;
   }
 
@@ -1317,27 +1335,20 @@
     });
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || '';
-      if (k.startsWith('kagwe_month_snapshot_')) {
-        keys.add(k.replace('kagwe_month_snapshot_', ''));
-      }
+      if (k.startsWith('kagwe_month_snapshot_')) keys.add(k.replace('kagwe_month_snapshot_', ''));
     }
     return Array.from(keys).sort();
   }
 
   function getCombinedMpesaOffsets() {
-    const stored = loadMpesaOffsets();
-    const combined = { ...stored };
-
+    const combined = { ...loadMpesaOffsets() };
     allMpesaProofs.forEach(m => {
       const amt = parseProofSelectedAmount(m.mpesa_message);
       if (amt !== null && m.user_id && m.to_user_id) {
         const key = `${m.user_id}->${m.to_user_id}`;
-        if (combined[key] === undefined) {
-          combined[key] = amt;
-        }
+        if (combined[key] === undefined) combined[key] = amt;
       }
     });
-
     return combined;
   }
 
@@ -1348,15 +1359,11 @@
 
     monthKeys.forEach(mk => {
       const snap = getOrFreezeMonthSnapshot(mk);
-      profiles.forEach(a => {
-        profiles.forEach(b => {
-          if (a.id === b.id) return;
-          const val = Number(snap?.[a.id]?.[b.id] || 0);
-          if (val > 0) {
-            cumulativeRaw[a.id][b.id] = (cumulativeRaw[a.id][b.id] || 0) + val;
-          }
-        });
-      });
+      profiles.forEach(a => profiles.forEach(b => {
+        if (a.id === b.id) return;
+        const val = Number(snap?.[a.id]?.[b.id] || 0);
+        if (val > 0) cumulativeRaw[a.id][b.id] = (cumulativeRaw[a.id][b.id] || 0) + val;
+      }));
     });
 
     const offsets = getCombinedMpesaOffsets();
@@ -1367,41 +1374,24 @@
       for (let j = i + 1; j < profiles.length; j++) {
         const a = profiles[i].id;
         const b = profiles[j].id;
+        const aAfterPay = Math.max(0, Number(cumulativeRaw[a]?.[b] || 0) - Number(offsets[`${a}->${b}`] || 0));
+        const bAfterPay = Math.max(0, Number(cumulativeRaw[b]?.[a] || 0) - Number(offsets[`${b}->${a}`] || 0));
 
-        const aRaw = Number(cumulativeRaw[a]?.[b] || 0);
-        const bRaw = Number(cumulativeRaw[b]?.[a] || 0);
-
-        const offsetAB = Number(offsets[`${a}->${b}`] || 0);
-        const offsetBA = Number(offsets[`${b}->${a}`] || 0);
-
-        const aAfterPay = Math.max(0, aRaw - offsetAB);
-        const bAfterPay = Math.max(0, bRaw - offsetBA);
-
-        if (aAfterPay > bAfterPay) {
-          netted[a][b] = aAfterPay - bAfterPay;
-          netted[b][a] = 0;
-        } else if (bAfterPay > aAfterPay) {
-          netted[b][a] = bAfterPay - aAfterPay;
-          netted[a][b] = 0;
-        } else {
-          netted[a][b] = 0;
-          netted[b][a] = 0;
-        }
+        if (aAfterPay > bAfterPay) { netted[a][b] = aAfterPay - bAfterPay; netted[b][a] = 0; }
+        else if (bAfterPay > aAfterPay) { netted[b][a] = bAfterPay - aAfterPay; netted[a][b] = 0; }
+        else { netted[a][b] = 0; netted[b][a] = 0; }
       }
     }
-
     return netted;
   }
 
   function getRemainingDebtToRecipient(fromUserId, toUserId) {
-    const netted = getNettedObligationsAcrossMonths();
-    return Number(netted[fromUserId]?.[toUserId] || 0);
+    return Number(getNettedObligationsAcrossMonths()[fromUserId]?.[toUserId] || 0);
   }
 
   function refreshMonthlyLedger() {
     const netted = getNettedObligationsAcrossMonths();
     const others = profiles.filter(p => p.id !== currentUser?.id).slice(0, 3);
-
     const debtContainer = document.getElementById('debt-list');
     const prizeContainer = document.getElementById('prize-list');
     const debtTotalEl = document.getElementById('debt-total');
@@ -1418,47 +1408,19 @@
     let totalDebt = 0;
     debtContainer.innerHTML = others.map(other => {
       const owed = netted[currentUser.id]?.[other.id] || 0;
-      let label = '$0';
-      let cls = 'pts-yellow';
-      if (owed > 0) {
-        totalDebt += owed;
-        label = `-$${owed}`;
-        cls = 'pts-red';
-      }
-      return `
-        <div class="pay-item">
-          <span>${escapeHtml(other.display_name)}</span>
-          <span class="${cls}">${label}</span>
-        </div>
-      `;
+      if (owed > 0) totalDebt += owed;
+      return `<div class="pay-item"><span>${escapeHtml(other.display_name)}</span><span class="${owed > 0 ? 'pts-red' : 'pts-yellow'}">${owed > 0 ? `-$${owed}` : '$0'}</span></div>`;
     }).join('');
 
     let totalPrize = 0;
     prizeContainer.innerHTML = others.map(other => {
       const owedToMe = netted[other.id]?.[currentUser.id] || 0;
-      let label = '$0';
-      let cls = 'pts-yellow';
-      if (owedToMe > 0) {
-        totalPrize += owedToMe;
-        label = `+$${owedToMe}`;
-        cls = 'pts-green';
-      }
-      return `
-        <div class="pay-item">
-          <span>${escapeHtml(other.display_name)}</span>
-          <span class="${cls}">${label}</span>
-        </div>
-      `;
+      if (owedToMe > 0) totalPrize += owedToMe;
+      return `<div class="pay-item"><span>${escapeHtml(other.display_name)}</span><span class="${owedToMe > 0 ? 'pts-green' : 'pts-yellow'}">${owedToMe > 0 ? `+$${owedToMe}` : '$0'}</span></div>`;
     }).join('');
 
-    debtTotalEl.innerHTML = `
-      <span>Total</span>
-      <span class="${totalDebt > 0 ? 'pts-red' : 'pts-yellow'}">${totalDebt > 0 ? `-$${totalDebt}` : '$0'}</span>
-    `;
-    prizeTotalEl.innerHTML = `
-      <span>Total</span>
-      <span class="${totalPrize > 0 ? 'pts-green' : 'pts-yellow'}">${totalPrize > 0 ? `+$${totalPrize}` : '$0'}</span>
-    `;
+    debtTotalEl.innerHTML = `<span>Total</span><span class="${totalDebt > 0 ? 'pts-red' : 'pts-yellow'}">${totalDebt > 0 ? `-$${totalDebt}` : '$0'}</span>`;
+    prizeTotalEl.innerHTML = `<span>Total</span><span class="${totalPrize > 0 ? 'pts-green' : 'pts-yellow'}">${totalPrize > 0 ? `+$${totalPrize}` : '$0'}</span>`;
   }
 
   async function loadPaymentsAndHistory() {
@@ -1467,11 +1429,9 @@
       sb.from('workout_logs').select('user_id, video_url, log_date, points').order('log_date', { ascending: false }).limit(1000),
       sb.from('mpesa_proofs').select('*').order('created_at', { ascending: false }).limit(500)
     ]);
-
     allPayments = payments || [];
     allLogs = logs || [];
     allMpesaProofs = proofs || [];
-
     refreshMonthlyLedger();
     applyProofFilters();
   }
@@ -1500,24 +1460,15 @@
     const recipientName = profiles.find(p => p.id === toUserId)?.display_name || 'them';
     const remainingDebt = getRemainingDebtToRecipient(currentUser.id, toUserId);
 
-    if (remainingDebt <= 0) {
-      return showErrorModal(`You currently owe ${recipientName} $0, so you can't save an M-Pesa payment proof to them.`);
-    }
-    if (selectedAmount <= 0) {
-      return showErrorModal(`Select an amount greater than $0 (you currently owe ${recipientName} $${remainingDebt}).`);
-    }
-    if (selectedAmount > remainingDebt) {
-      return showErrorModal(`You only owe ${recipientName} $${remainingDebt}, so you can't log a $${selectedAmount} payment.`);
-    }
-
-    const taggedMsg = `[PAID: $${selectedAmount}] ${msg}`;
-    const proofDate = getNairobiDate();
+    if (remainingDebt <= 0) return showErrorModal(`You currently owe ${recipientName} $0, so you can't save an M-Pesa payment proof to them.`);
+    if (selectedAmount <= 0) return showErrorModal(`Select an amount greater than $0 (you currently owe ${recipientName} $${remainingDebt}).`);
+    if (selectedAmount > remainingDebt) return showErrorModal(`You only owe ${recipientName} $${remainingDebt}, so you can't log a $${selectedAmount} payment.`);
 
     const { error } = await sb.from('mpesa_proofs').insert({
       user_id: currentUser.id,
       to_user_id: toUserId,
-      mpesa_message: taggedMsg,
-      proof_date: proofDate
+      mpesa_message: `[PAID: $${selectedAmount}] ${msg}`,
+      proof_date: getNairobiDate()
     });
 
     if (error) return showErrorModal(error.message, "~ SAVE ERROR ~");
@@ -1526,6 +1477,11 @@
     document.getElementById('mpesa-amount').value = '';
     document.getElementById('mpesa-standalone-msg').value = '';
     await loadPaymentsAndHistory();
+    notifyFamily({
+      title: "M-Pesa Proof Saved",
+      body: `${getActorName()} logged a $${selectedAmount} payment proof to ${recipientName}.`,
+      tag: "payment-saved"
+    });
   }
 
   function applyProofFilters() {
@@ -1563,27 +1519,15 @@
         `).join('');
 
     const paymentProofs = [
-      ...allPayments
-        .filter(p => p.mpesa_message || p.is_paid)
-        .map(p => {
-          const amtLabel = p.amount_ksh !== undefined && p.amount_ksh !== null ? `$${p.amount_ksh}` : '';
-          return {
-            fromName: (nameMap[p.from_user_id] || '').toLowerCase(),
-            toName: (nameMap[p.to_user_id] || '').toLowerCase(),
-            extraText: `${p.period_label || ''} ${amtLabel} ${p.mpesa_message || ''}`.toLowerCase(),
-            html: `
-              <div class="pay-item" style="display:block;">
-                <div>
-                  <strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong>
-                  ${p.paid_at ? ` • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(p.paid_at)}</span>` : ''}
-                  ${amtLabel ? ` • <strong class="pts-yellow">${escapeHtml(amtLabel)}</strong>` : ''}
-                </div>
-                <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)}</div>
-                ${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}
-              </div>
-            `
-          };
-        }),
+      ...allPayments.filter(p => p.mpesa_message || p.is_paid).map(p => {
+        const amtLabel = p.amount_ksh !== undefined && p.amount_ksh !== null ? `$${p.amount_ksh}` : '';
+        return {
+          fromName: (nameMap[p.from_user_id] || '').toLowerCase(),
+          toName: (nameMap[p.to_user_id] || '').toLowerCase(),
+          extraText: `${p.period_label || ''} ${amtLabel} ${p.mpesa_message || ''}`.toLowerCase(),
+          html: `<div class="pay-item" style="display:block;"><div><strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong>${p.paid_at ? ` • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(p.paid_at)}</span>` : ''}${amtLabel ? ` • <strong class="pts-yellow">${escapeHtml(amtLabel)}</strong>` : ''}</div><div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)}</div>${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}</div>`
+        };
+      }),
       ...allMpesaProofs.map(m => {
         const selectedAmt = parseProofSelectedAmount(m.mpesa_message);
         const amtLabel = selectedAmt !== null ? `$${selectedAmt}` : '';
@@ -1592,16 +1536,7 @@
           fromName: (nameMap[m.user_id] || '').toLowerCase(),
           toName: (nameMap[m.to_user_id] || '').toLowerCase(),
           extraText: `${m.proof_date || ''} ${amtLabel} ${cleanMsg}`.toLowerCase(),
-          html: `
-            <div class="pay-item" style="display:block;">
-              <div>
-                <strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')} → ${escapeHtml(nameMap[m.to_user_id] || 'Unknown')}</strong>
-                • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span>
-                ${amtLabel ? ` • <strong class="pts-yellow">${escapeHtml(amtLabel)}</strong>` : ''}
-              </div>
-              <div class="mpesa-box">${escapeHtml(cleanMsg)}</div>
-            </div>
-          `
+          html: `<div class="pay-item" style="display:block;"><div><strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')} → ${escapeHtml(nameMap[m.to_user_id] || 'Unknown')}</strong> • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span>${amtLabel ? ` • <strong class="pts-yellow">${escapeHtml(amtLabel)}</strong>` : ''}</div><div class="mpesa-box">${escapeHtml(cleanMsg)}</div></div>`
         };
       })
     ];
