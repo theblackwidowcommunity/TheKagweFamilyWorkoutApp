@@ -1184,29 +1184,31 @@
     }
   }
 
-  /* Monthly Linked Debt & Prize Ledger */
+  /* Frozen Monthly Snapshots + Cross-Month Debt Netting + M-Pesa Offsets */
   function getLedgerMonthKey() {
     return getNairobiDate().slice(0, 7);
   }
 
-  function getLedgerStorageKey(monthKey) {
-    return `kagwe_ledger_state_${monthKey}`;
+  function getMonthSnapshotKey(monthKey) {
+    return `kagwe_month_snapshot_${monthKey}`;
   }
 
-  function loadLedgerState(monthKey) {
+  function getMpesaOffsetsKey() {
+    return 'kagwe_mpesa_offsets_global';
+  }
+
+  function loadMpesaOffsets() {
     try {
-      const raw = localStorage.getItem(getLedgerStorageKey(monthKey));
-      const parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === 'object'
-        ? { locked: !!parsed.locked, snapshot: parsed.snapshot || null, mpesaOffsets: parsed.mpesaOffsets || {} }
-        : { locked: false, snapshot: null, mpesaOffsets: {} };
+      const raw = localStorage.getItem(getMpesaOffsetsKey());
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
     } catch (_) {
-      return { locked: false, snapshot: null, mpesaOffsets: {} };
+      return {};
     }
   }
 
-  function saveLedgerState(monthKey, state) {
-    localStorage.setItem(getLedgerStorageKey(monthKey), JSON.stringify(state));
+  function saveMpesaOffsets(offsets) {
+    localStorage.setItem(getMpesaOffsetsKey(), JSON.stringify(offsets));
   }
 
   function parseProofSelectedAmount(msg) {
@@ -1219,7 +1221,7 @@
     return (msg || '').replace(/\s*\[PAID:\s*\$?(0|50|100)\]\s*/gi, '').trim();
   }
 
-  function computeRawObligationsForMonth(monthKey, pointsByUser) {
+  function computeMonthRawObligations(monthKey, pointsByUser) {
     const ranked = profiles
       .map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 }))
       .sort((a, b) => b.pts - a.pts);
@@ -1247,10 +1249,48 @@
     return rawOwed;
   }
 
-  function computeMpesaOffsetsForMonth(monthKey, state) {
-    const combined = { ...(state.mpesaOffsets || {}) };
-    const monthProofs = allMpesaProofs.filter(m => (m.proof_date || '').startsWith(monthKey));
-    monthProofs.forEach(m => {
+  // Returns frozen snapshot for a month, or creates & persists it once if missing.
+  // Refreshing the monthly board will NOT change existing frozen months.
+  function getOrFreezeMonthSnapshot(monthKey) {
+    const storageKey = getMonthSnapshotKey(monthKey);
+    try {
+      const existing = localStorage.getItem(storageKey);
+      if (existing) {
+        const parsed = JSON.parse(existing);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+
+    const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
+    const pointsByUser = {};
+    profiles.forEach(p => pointsByUser[p.id] = 0);
+    monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
+
+    const snapshot = computeMonthRawObligations(monthKey, pointsByUser);
+    localStorage.setItem(storageKey, JSON.stringify(snapshot));
+    return snapshot;
+  }
+
+  function getAllMonthKeys() {
+    const keys = new Set([getLedgerMonthKey()]);
+    allLogs.forEach(l => {
+      const mk = (l.log_date || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(mk)) keys.add(mk);
+    });
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (k.startsWith('kagwe_month_snapshot_')) {
+        keys.add(k.replace('kagwe_month_snapshot_', ''));
+      }
+    }
+    return Array.from(keys).sort();
+  }
+
+  function getCombinedMpesaOffsets() {
+    const stored = loadMpesaOffsets();
+    const combined = { ...stored };
+
+    allMpesaProofs.forEach(m => {
       const amt = parseProofSelectedAmount(m.mpesa_message);
       if (amt !== null && m.user_id && m.to_user_id) {
         const key = `${m.user_id}->${m.to_user_id}`;
@@ -1259,10 +1299,31 @@
         }
       }
     });
+
     return combined;
   }
 
-  function netObligations(rawOwed, mpesaOffsets) {
+  // Sums frozen obligations across all months, cancels mutual debts between pairs,
+  // then applies M-Pesa offsets so debts only decrease when M-Pesa proof is saved.
+  function getNettedObligationsAcrossMonths() {
+    const monthKeys = getAllMonthKeys();
+    const cumulativeRaw = {};
+    profiles.forEach(p => { cumulativeRaw[p.id] = {}; });
+
+    monthKeys.forEach(mk => {
+      const snap = getOrFreezeMonthSnapshot(mk);
+      profiles.forEach(a => {
+        profiles.forEach(b => {
+          if (a.id === b.id) return;
+          const val = Number(snap?.[a.id]?.[b.id] || 0);
+          if (val > 0) {
+            cumulativeRaw[a.id][b.id] = (cumulativeRaw[a.id][b.id] || 0) + val;
+          }
+        });
+      });
+    });
+
+    const offsets = getCombinedMpesaOffsets();
     const netted = {};
     profiles.forEach(p => { netted[p.id] = {}; });
 
@@ -1270,16 +1331,21 @@
       for (let j = i + 1; j < profiles.length; j++) {
         const a = profiles[i].id;
         const b = profiles[j].id;
-        const offsetAB = Number(mpesaOffsets?.[`${a}->${b}`] || 0);
-        const offsetBA = Number(mpesaOffsets?.[`${b}->${a}`] || 0);
-        const aOwesB = Math.max(0, (rawOwed[a]?.[b] || 0) - offsetAB);
-        const bOwesA = Math.max(0, (rawOwed[b]?.[a] || 0) - offsetBA);
 
-        if (aOwesB > bOwesA) {
-          netted[a][b] = aOwesB - bOwesA;
+        const aRaw = Number(cumulativeRaw[a]?.[b] || 0);
+        const bRaw = Number(cumulativeRaw[b]?.[a] || 0);
+
+        const offsetAB = Number(offsets[`${a}->${b}`] || 0);
+        const offsetBA = Number(offsets[`${b}->${a}`] || 0);
+
+        const aAfterPay = Math.max(0, aRaw - offsetAB);
+        const bAfterPay = Math.max(0, bRaw - offsetBA);
+
+        if (aAfterPay > bAfterPay) {
+          netted[a][b] = aAfterPay - bAfterPay;
           netted[b][a] = 0;
-        } else if (bOwesA > aOwesB) {
-          netted[b][a] = bOwesA - aOwesB;
+        } else if (bAfterPay > aAfterPay) {
+          netted[b][a] = bAfterPay - aAfterPay;
           netted[a][b] = 0;
         } else {
           netted[a][b] = 0;
@@ -1287,32 +1353,17 @@
         }
       }
     }
+
     return netted;
   }
 
-  function getNettedObligationsForActiveMonth() {
-    const monthKey = getLedgerMonthKey();
-    const state = loadLedgerState(monthKey);
-    const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
-    const pointsByUser = {};
-    profiles.forEach(p => pointsByUser[p.id] = 0);
-    monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
-
-    const baseObligations = state.locked && state.snapshot
-      ? state.snapshot
-      : computeRawObligationsForMonth(monthKey, pointsByUser);
-
-    const offsets = computeMpesaOffsetsForMonth(monthKey, state);
-    return netObligations(baseObligations, offsets);
-  }
-
   function getRemainingDebtToRecipient(fromUserId, toUserId) {
-    const netted = getNettedObligationsForActiveMonth();
+    const netted = getNettedObligationsAcrossMonths();
     return Number(netted[fromUserId]?.[toUserId] || 0);
   }
 
   function refreshMonthlyLedger() {
-    const netted = getNettedObligationsForActiveMonth();
+    const netted = getNettedObligationsAcrossMonths();
     const others = profiles.filter(p => p.id !== currentUser?.id).slice(0, 3);
 
     const debtContainer = document.getElementById('debt-list');
@@ -1390,26 +1441,12 @@
   }
 
   function applyMpesaCancellation(fromId, toId, selectedAmount) {
-    const monthKey = getLedgerMonthKey();
-    const state = loadLedgerState(monthKey);
-    const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
-    const pointsByUser = {};
-    profiles.forEach(p => pointsByUser[p.id] = 0);
-    monthLogs.forEach(l => pointsByUser[l.user_id] = (pointsByUser[l.user_id] || 0) + l.points);
-
-    const baseObligations = state.locked && state.snapshot
-      ? state.snapshot
-      : computeRawObligationsForMonth(monthKey, pointsByUser);
-
-    state.mpesaOffsets = state.mpesaOffsets || {};
-    const key = `${fromId}->${toId}`;
-    const rawOwed = Number(baseObligations[fromId]?.[toId] || 0);
-    const currentOffset = Number(state.mpesaOffsets[key] || 0);
-    const remaining = Math.max(0, rawOwed - currentOffset);
+    const remaining = getRemainingDebtToRecipient(fromId, toId);
     const applied = Math.min(remaining, Number(selectedAmount) || 0);
-
-    state.mpesaOffsets[key] = currentOffset + applied;
-    saveLedgerState(monthKey, state);
+    const offsets = loadMpesaOffsets();
+    const key = `${fromId}->${toId}`;
+    offsets[key] = (Number(offsets[key]) || 0) + applied;
+    saveMpesaOffsets(offsets);
   }
 
   async function saveStandaloneMpesa() {
