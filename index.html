@@ -68,12 +68,15 @@
     .tabs button { flex: 1; background: var(--surface); color: var(--text); border-color: var(--border); margin-bottom: 0; }
     .tabs button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mpesa-select-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
     .filter-grid { display: grid; grid-template-columns: 1.3fr 1.15fr 1fr auto; gap: 8px; align-items: center; }
     @media (max-width: 600px) {
       .two-col { grid-template-columns: 1fr; }
+      .mpesa-select-row { grid-template-columns: 1fr; }
       .filter-grid { grid-template-columns: 1fr; }
     }
-    .col-box { background: var(--surface); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
+    .col-box { background: var(--surface); padding: 12px; border-radius: 10px; border: 1px solid var(--border); display: flex; flex-direction: column; }
+    .col-total { margin-top: 8px; padding-top: 8px; border-top: 2px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
     .pay-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; gap: 8px; }
     .pay-item:last-child { border-bottom: none; }
     .ledger-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -236,22 +239,39 @@
         <div class="col-box">
           <h3>Debt (You Owe)</h3>
           <div id="debt-list"></div>
+          <div id="debt-total" class="col-total"></div>
         </div>
         <div class="col-box">
           <h3>Prize (Owed to You)</h3>
           <div id="prize-list"></div>
+          <div id="prize-total" class="col-total"></div>
         </div>
       </div>
 
-      <!-- Mandatory Recipient M-Pesa Proof Input -->
+      <!-- Mandatory Recipient & Amount M-Pesa Proof Input -->
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
         <h3>Log M-Pesa Confirmation Message</h3>
-        <label for="mpesa-recipient" style="display:block; font-size:0.85rem; color:var(--muted); margin-bottom:6px;">
-          Who are you paying? (Required)
-        </label>
-        <select id="mpesa-recipient" required>
-          <option value="">Select who you are paying...</option>
-        </select>
+        <div class="mpesa-select-row">
+          <div>
+            <label for="mpesa-recipient" style="display:block; font-size:0.85rem; color:var(--muted); margin-bottom:6px;">
+              Who are you paying? (Required)
+            </label>
+            <select id="mpesa-recipient" required>
+              <option value="">Select who you are paying...</option>
+            </select>
+          </div>
+          <div>
+            <label for="mpesa-amount" style="display:block; font-size:0.85rem; color:var(--muted); margin-bottom:6px;">
+              Amount (Required)
+            </label>
+            <select id="mpesa-amount" required>
+              <option value="">Select amount...</option>
+              <option value="0">$0</option>
+              <option value="50">$50</option>
+              <option value="100">$100</option>
+            </select>
+          </div>
+        </div>
         <textarea id="mpesa-standalone-msg" placeholder="Paste M-Pesa confirmation SMS here..."></textarea>
         <button class="secondary" style="margin-bottom:0;" onclick="saveStandaloneMpesa()">Save M-Pesa Proof</button>
       </div>
@@ -361,7 +381,6 @@
     { quote: "consistency is how ordinary days turn into results.", author: "unknown" }
   ];
 
-  // Custom Chart.js plugin to draw year titles across the top of the continuous timeline
   const yearHeadersPlugin = {
     id: 'yearHeaders',
     afterDraw(chart) {
@@ -1038,7 +1057,6 @@
     const palette = getChartPalette();
     const currentYear = parseInt(getNairobiDate().slice(0, 4), 10);
 
-    // Always include 2025 through currentYear (or earlier if logs exist)
     let minYear = Math.min(currentYear, 2025);
     let maxYear = Math.max(currentYear, 2025);
     (logs || []).forEach(l => {
@@ -1115,7 +1133,6 @@
       `).join('');
     }
 
-    // Sticky Y-axis chart with horizontal gridlines aligned to the scrollable graph
     const yCtx = document.getElementById('yearlyYAxisChart').getContext('2d');
     if (yearlyYAxisInstance) yearlyYAxisInstance.destroy();
     yearlyYAxisInstance = new Chart(yCtx, {
@@ -1128,9 +1145,7 @@
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
-        layout: {
-          padding: { top: 28, right: 0, bottom: 0, left: 0 }
-        },
+        layout: { padding: { top: 28, right: 0, bottom: 0, left: 0 } },
         plugins: { legend: { display: false }, tooltip: { enabled: false } },
         scales: {
           x: {
@@ -1159,9 +1174,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        layout: {
-          padding: { top: 28, left: 0, right: 8 }
-        },
+        layout: { padding: { top: 28, left: 0, right: 8 } },
         plugins: {
           legend: { display: false },
           yearHeaders: { years: yearsMeta }
@@ -1215,6 +1228,16 @@
     localStorage.setItem(getLedgerStorageKey(monthKey), JSON.stringify(state));
   }
 
+  function parseProofSelectedAmount(msg) {
+    const tagMatch = (msg || '').match(/\[PAID:\s*\$?(0|50|100)\]/i);
+    if (tagMatch) return Number(tagMatch[1]);
+    return null;
+  }
+
+  function stripProofAmountTag(msg) {
+    return (msg || '').replace(/\s*\[PAID:\s*\$?(0|50|100)\]\s*/gi, '').trim();
+  }
+
   function computeRawObligationsForMonth(monthKey, pointsByUser) {
     const ranked = profiles
       .map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 }))
@@ -1241,6 +1264,21 @@
     });
 
     return rawOwed;
+  }
+
+  function computeMpesaOffsetsForMonth(monthKey, state) {
+    const combined = { ...(state.mpesaOffsets || {}) };
+    const monthProofs = allMpesaProofs.filter(m => (m.proof_date || '').startsWith(monthKey));
+    monthProofs.forEach(m => {
+      const amt = parseProofSelectedAmount(m.mpesa_message);
+      if (amt !== null && m.user_id && m.to_user_id) {
+        const key = `${m.user_id}->${m.to_user_id}`;
+        if (combined[key] === undefined) {
+          combined[key] = amt;
+        }
+      }
+    });
+    return combined;
   }
 
   function netObligations(rawOwed, mpesaOffsets) {
@@ -1320,24 +1358,31 @@
       ? state.snapshot
       : computeRawObligationsForMonth(monthKey, pointsByUser);
 
-    const netted = netObligations(baseObligations, state.mpesaOffsets || {});
+    const offsets = computeMpesaOffsetsForMonth(monthKey, state);
+    const netted = netObligations(baseObligations, offsets);
     const others = profiles.filter(p => p.id !== currentUser?.id).slice(0, 3);
 
     const debtContainer = document.getElementById('debt-list');
     const prizeContainer = document.getElementById('prize-list');
+    const debtTotalEl = document.getElementById('debt-total');
+    const prizeTotalEl = document.getElementById('prize-total');
 
     if (!currentUser || others.length === 0) {
       debtContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No other participants.</p>`;
       prizeContainer.innerHTML = `<p style="color:var(--muted); font-size:0.85rem;">No other participants.</p>`;
+      debtTotalEl.innerHTML = `<span>Total</span><span>$0</span>`;
+      prizeTotalEl.innerHTML = `<span>Total</span><span>$0</span>`;
       return;
     }
 
+    let totalDebt = 0;
     debtContainer.innerHTML = others.map(other => {
       const owed = netted[currentUser.id]?.[other.id] || 0;
       const isFirstPlace = other.id === firstPlaceId;
       let label = '$0';
       let cls = 'pts-yellow';
       if (!isFirstPlace && owed > 0) {
+        totalDebt += owed;
         label = `-$${owed}`;
         cls = 'pts-red';
       }
@@ -1349,11 +1394,13 @@
       `;
     }).join('');
 
+    let totalPrize = 0;
     prizeContainer.innerHTML = others.map(other => {
       const owedToMe = netted[other.id]?.[currentUser.id] || 0;
       let label = '$0';
       let cls = 'pts-yellow';
       if (currentUser.id === firstPlaceId && owedToMe > 0) {
+        totalPrize += owedToMe;
         label = `+$${owedToMe}`;
         cls = 'pts-green';
       }
@@ -1364,6 +1411,15 @@
         </div>
       `;
     }).join('');
+
+    debtTotalEl.innerHTML = `
+      <span>Total</span>
+      <span class="${totalDebt > 0 ? 'pts-red' : 'pts-yellow'}">${totalDebt > 0 ? `-$${totalDebt}` : '$0'}</span>
+    `;
+    prizeTotalEl.innerHTML = `
+      <span>Total</span>
+      <span class="${totalPrize > 0 ? 'pts-green' : 'pts-yellow'}">${totalPrize > 0 ? `+$${totalPrize}` : '$0'}</span>
+    `;
   }
 
   async function loadPaymentsAndHistory() {
@@ -1381,13 +1437,7 @@
     applyProofFilters();
   }
 
-  function extractMpesaAmount(msg) {
-    const match = (msg || '').match(/(?:Ksh|KSh|KES|\$)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i);
-    if (!match) return 50;
-    return Math.round(parseFloat(match[1].replace(/,/g, ''))) || 50;
-  }
-
-  function applyMpesaCancellation(fromId, toId, msg) {
+  function applyMpesaCancellation(fromId, toId, selectedAmount) {
     const monthKey = getLedgerMonthKey();
     const state = loadLedgerState(monthKey);
     const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
@@ -1399,31 +1449,43 @@
       ? state.snapshot
       : computeRawObligationsForMonth(monthKey, pointsByUser);
 
-    const currentBalance = Math.max(0, (baseObligations[fromId]?.[toId] || 0) - (state.mpesaOffsets?.[`${fromId}->${toId}`] || 0));
-    const parsedAmount = extractMpesaAmount(msg);
-    const cancelAmount = currentBalance > 0 ? Math.min(currentBalance, parsedAmount) : parsedAmount;
-
     state.mpesaOffsets = state.mpesaOffsets || {};
-    state.mpesaOffsets[`${fromId}->${toId}`] = (state.mpesaOffsets[`${fromId}->${toId}`] || 0) + cancelAmount;
+    const key = `${fromId}->${toId}`;
+    const rawOwed = Number(baseObligations[fromId]?.[toId] || 0);
+    const currentOffset = Number(state.mpesaOffsets[key] || 0);
+    const remaining = Math.max(0, rawOwed - currentOffset);
+    const applied = Math.min(remaining, Number(selectedAmount) || 0);
+
+    state.mpesaOffsets[key] = currentOffset + applied;
     saveLedgerState(monthKey, state);
   }
 
   async function saveStandaloneMpesa() {
     const toUserId = document.getElementById('mpesa-recipient').value;
+    const amountRaw = document.getElementById('mpesa-amount').value;
     const msg = document.getElementById('mpesa-standalone-msg').value.trim();
+
     if (!toUserId) return alert("Please select who you are paying before saving M-Pesa proof.");
+    if (amountRaw === '' || !['0', '50', '100'].includes(amountRaw)) {
+      return alert("Please select how much you are paying ($0, $50, or $100).");
+    }
     if (!msg) return alert("Please paste an M-Pesa confirmation message.");
+
+    const selectedAmount = Number(amountRaw);
+    const taggedMsg = `[PAID: $${selectedAmount}] ${msg}`;
+    const proofDate = getNairobiDate();
 
     const { error } = await sb.from('mpesa_proofs').insert({
       user_id: currentUser.id,
       to_user_id: toUserId,
-      mpesa_message: msg,
-      proof_date: getNairobiDate()
+      mpesa_message: taggedMsg,
+      proof_date: proofDate
     });
 
     if (error) return alert(error.message);
-    applyMpesaCancellation(currentUser.id, toUserId, msg);
+    applyMpesaCancellation(currentUser.id, toUserId, selectedAmount);
     document.getElementById('mpesa-recipient').value = '';
+    document.getElementById('mpesa-amount').value = '';
     document.getElementById('mpesa-standalone-msg').value = '';
     await loadPaymentsAndHistory();
   }
@@ -1468,31 +1530,47 @@
     const paymentProofs = [
       ...allPayments
         .filter(p => p.mpesa_message || p.is_paid)
-        .map(p => ({
-          fromName: (nameMap[p.from_user_id] || '').toLowerCase(),
-          toName: (nameMap[p.to_user_id] || '').toLowerCase(),
-          date: p.paid_at || '',
-          extraText: `${p.period_label || ''} ${p.mpesa_message || ''}`.toLowerCase(),
+        .map(p => {
+          const amtLabel = p.amount_ksh !== undefined && p.amount_ksh !== null ? `$${p.amount_ksh}` : '';
+          return {
+            fromName: (nameMap[p.from_user_id] || '').toLowerCase(),
+            toName: (nameMap[p.to_user_id] || '').toLowerCase(),
+            date: p.paid_at || '',
+            extraText: `${p.period_label || ''} ${amtLabel} ${p.mpesa_message || ''}`.toLowerCase(),
+            html: `
+              <div class="pay-item" style="display:block;">
+                <div>
+                  <strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong>
+                  ${p.paid_at ? ` • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(p.paid_at)}</span>` : ''}
+                  ${amtLabel ? ` • <strong class="pts-green">${escapeHtml(amtLabel)}</strong>` : ''}
+                </div>
+                <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)}</div>
+                ${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}
+              </div>
+            `
+          };
+        }),
+      ...allMpesaProofs.map(m => {
+        const selectedAmt = parseProofSelectedAmount(m.mpesa_message);
+        const amtLabel = selectedAmt !== null ? `$${selectedAmt}` : '';
+        const cleanMsg = stripProofAmountTag(m.mpesa_message);
+        return {
+          fromName: (nameMap[m.user_id] || '').toLowerCase(),
+          toName: (nameMap[m.to_user_id] || '').toLowerCase(),
+          date: m.proof_date || '',
+          extraText: `${m.proof_date || ''} ${amtLabel} ${cleanMsg}`.toLowerCase(),
           html: `
             <div class="pay-item" style="display:block;">
-              <div><strong>${escapeHtml(nameMap[p.from_user_id] || 'Unknown')} → ${escapeHtml(nameMap[p.to_user_id] || 'Unknown')}</strong></div>
-              <div style="font-size:0.8rem; color:var(--muted);">${escapeHtml(p.period_label)} • ${p.amount_ksh} KSh${p.paid_at ? ` • Paid ${escapeHtml(p.paid_at)}` : ''}</div>
-              ${p.mpesa_message ? `<div class="mpesa-box">${escapeHtml(p.mpesa_message)}</div>` : `<div style="font-size:0.8rem; color:var(--muted);">Marked paid (no M-Pesa text saved)</div>`}
+              <div>
+                <strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')} → ${escapeHtml(nameMap[m.to_user_id] || 'Unknown')}</strong>
+                • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span>
+                ${amtLabel ? ` • <strong class="pts-green">${escapeHtml(amtLabel)}</strong>` : ''}
+              </div>
+              <div class="mpesa-box">${escapeHtml(cleanMsg)}</div>
             </div>
           `
-        })),
-      ...allMpesaProofs.map(m => ({
-        fromName: (nameMap[m.user_id] || '').toLowerCase(),
-        toName: (nameMap[m.to_user_id] || '').toLowerCase(),
-        date: m.proof_date || '',
-        extraText: `${m.proof_date || ''} ${m.mpesa_message || ''}`.toLowerCase(),
-        html: `
-          <div class="pay-item" style="display:block;">
-            <div><strong>${escapeHtml(nameMap[m.user_id] || 'Unknown')} → ${escapeHtml(nameMap[m.to_user_id] || 'Unknown')}</strong> • <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(m.proof_date || '')}</span></div>
-            <div class="mpesa-box">${escapeHtml(m.mpesa_message)}</div>
-          </div>
-        `
-      }))
+        };
+      })
     ];
 
     const filteredPayments = paymentProofs.filter(item => {
