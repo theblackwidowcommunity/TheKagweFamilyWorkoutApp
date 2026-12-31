@@ -1,13 +1,24 @@
 {
   "name": "The Kagwe's Workout App",
   "short_name": "Kagwe Workout",
+  "description": "Private 4-player family workout challenge",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#17100A",
   "theme_color": "#EE7022",
   "icons": [
-    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
