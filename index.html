@@ -382,9 +382,9 @@
         <div class="next-meeting-info">
           <div class="role-label">NEXT MEETING</div>
           <input type="date" id="next-meeting-date" class="next-meeting-date" onchange="updateNextMeetingDate(this.value)" />
-          <div id="next-meeting-votes" class="role-votes">Unlocked • 0/4 voted to lock</div>
+          <div id="next-meeting-votes" class="role-votes">Unlocked</div>
         </div>
-        <button type="button" id="next-meeting-btn" class="role-next-btn" title="Vote to lock in / unlock Next Meeting date (all 4 accounts required)" onclick="voteToggleMeetingLock()">🔒</button>
+        <button type="button" id="next-meeting-btn" class="role-next-btn" title="Click to lock in date" onclick="voteToggleMeetingLock()">🔒</button>
       </div>
 
       <div class="meeting-roles">
@@ -756,23 +756,16 @@
     const btn = document.getElementById('next-meeting-btn');
     if (!input || !votesEl || !btn) return;
 
-    const requiredVotes = Math.max(4, profiles.length || 4);
-    const votes = Array.isArray(nextMeetingSchedule.voted_user_ids) ? nextMeetingSchedule.voted_user_ids : [];
-    const hasVoted = currentUser ? votes.includes(currentUser.id) : false;
     const isLocked = !!nextMeetingSchedule.locked;
 
     input.value = nextMeetingSchedule.meeting_date || '';
     input.disabled = isLocked;
 
-    votesEl.textContent = isLocked
-      ? `Locked • ${votes.length}/${requiredVotes} voted to unlock`
-      : `Unlocked • ${votes.length}/${requiredVotes} voted to lock`;
+    votesEl.textContent = isLocked ? 'Locked' : 'Unlocked';
 
     btn.textContent = isLocked ? '🔓' : '🔒';
-    btn.classList.toggle('voted', hasVoted);
-    btn.title = isLocked
-      ? (hasVoted ? `You voted to unlock (${votes.length}/${requiredVotes}).` : `Click to vote to unlock date (${votes.length}/${requiredVotes}).`)
-      : (hasVoted ? `You voted to lock (${votes.length}/${requiredVotes}).` : `Click to vote to lock in date (${votes.length}/${requiredVotes}).`);
+    btn.classList.toggle('voted', isLocked);
+    btn.title = isLocked ? 'Click to unlock date' : 'Click to lock in date';
   }
 
   async function updateNextMeetingDate(nextDate) {
@@ -802,24 +795,13 @@
     if (!nextMeetingSchedule.locked && !nextMeetingSchedule.meeting_date) {
       return showErrorModal("Pick a date for the next meeting before locking it in.", "~ DATE REQUIRED ~");
     }
-    await fetchNextMeeting();
 
-    const votes = new Set(Array.isArray(nextMeetingSchedule.voted_user_ids) ? nextMeetingSchedule.voted_user_ids : []);
-    votes.add(currentUser.id);
-
-    const requiredVotes = Math.max(4, profiles.length || 4);
-    let nextLocked = !!nextMeetingSchedule.locked;
-    let nextVotes = Array.from(votes);
-
-    if (nextVotes.length >= requiredVotes) {
-      nextLocked = !nextLocked;
-      nextVotes = [];
-    }
+    const nextLocked = !nextMeetingSchedule.locked;
 
     nextMeetingSchedule = {
       ...nextMeetingSchedule,
       locked: nextLocked,
-      voted_user_ids: nextVotes
+      voted_user_ids: []
     };
     saveLocalNextMeeting();
     renderNextMeeting();
@@ -830,7 +812,7 @@
         id: 'next_meeting',
         meeting_date: nextMeetingSchedule.meeting_date,
         locked: nextLocked,
-        voted_user_ids: nextVotes,
+        voted_user_ids: [],
         updated_at: new Date().toISOString()
       }, { onConflict: 'id' });
     } catch (_) {}
