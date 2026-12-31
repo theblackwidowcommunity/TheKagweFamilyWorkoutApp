@@ -171,6 +171,9 @@
     }
     .modal-close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 8px; font-size: 1rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; z-index: 25; }
     .modal-top-title { text-align: center; margin: 0 44px 10px 44px; font-size: 1.05rem; letter-spacing: 0.06em; color: var(--text); }
+    .next-meeting-block { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin: 0 0 10px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .next-meeting-info { flex: 1; min-width: 0; text-align: left; }
+    .next-meeting-date { width: 100%; min-height: 36px; padding: 6px 8px; margin: 4px 0 2px 0; font-size: 0.88rem; }
     .meeting-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px 0; }
     @media (max-width: 440px) {
       .meeting-roles { grid-template-columns: 1fr; }
@@ -375,6 +378,15 @@
       <button type="button" class="secondary modal-close" aria-label="Close Meeting Leaders" onclick="closeGoalsModal()">✕</button>
       <h2 id="goals-modal-top-title" class="modal-top-title">~ MEETING LEADERS ~</h2>
 
+      <div class="next-meeting-block">
+        <div class="next-meeting-info">
+          <div class="role-label">NEXT MEETING</div>
+          <input type="date" id="next-meeting-date" class="next-meeting-date" onchange="updateNextMeetingDate(this.value)" />
+          <div id="next-meeting-votes" class="role-votes">Unlocked • 0/4 voted to lock</div>
+        </div>
+        <button type="button" id="next-meeting-btn" class="role-next-btn" title="Vote to lock in / unlock Next Meeting date (all 4 accounts required)" onclick="voteToggleMeetingLock()">🔒</button>
+      </div>
+
       <div class="meeting-roles">
         <div class="role-block">
           <div class="role-info">
@@ -428,6 +440,12 @@
   let meetingRoles = {
     activity: { rotation: [...ROLE_ROTATION], current_index: 0, voted_user_ids: [] },
     prayer: { rotation: [...ROLE_ROTATION], current_index: 0, voted_user_ids: [] }
+  };
+
+  let nextMeetingSchedule = {
+    meeting_date: '',
+    locked: false,
+    voted_user_ids: []
   };
 
   const LINE_COLORS = ['#EE7022', '#6B7280', '#16A34A', '#2563EB'];
@@ -666,6 +684,158 @@
     return LINE_COLORS[(idx >= 0 ? idx : 0) % LINE_COLORS.length];
   }
 
+  function loadLocalNextMeeting() {
+    try {
+      const raw = localStorage.getItem('kagwe_shared_next_meeting');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      nextMeetingSchedule = {
+        meeting_date: typeof parsed.meeting_date === 'string' ? parsed.meeting_date : '',
+        locked: !!parsed.locked,
+        voted_user_ids: Array.isArray(parsed.voted_user_ids) ? parsed.voted_user_ids : []
+      };
+    } catch (_) {}
+  }
+
+  function saveLocalNextMeeting() {
+    localStorage.setItem('kagwe_shared_next_meeting', JSON.stringify(nextMeetingSchedule));
+  }
+
+  function checkAndSendMeetingReminders() {
+    const meetingDate = nextMeetingSchedule.meeting_date;
+    if (!nextMeetingSchedule.locked || !/^\d{4}-\d{2}-\d{2}$/.test(meetingDate)) return;
+
+    const todayStr = getNairobiDate();
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const [my, mm, md] = meetingDate.split('-').map(Number);
+    const daysUntil = Math.round((Date.UTC(my, mm - 1, md) - Date.UTC(ty, tm - 1, td)) / 86400000);
+
+    if (daysUntil === 7) {
+      const key = `kagwe_meeting_reminded_7d_${meetingDate}`;
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem(key, '1');
+        notifyFamily({
+          title: "Family Meeting Reminder",
+          body: "Next Family Meeting is 7 days away",
+          tag: `meeting-7d-${meetingDate}`
+        });
+      }
+    } else if (daysUntil === 1) {
+      const key = `kagwe_meeting_reminded_1d_${meetingDate}`;
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem(key, '1');
+        notifyFamily({
+          title: "Family Meeting Reminder",
+          body: "Next Family Meeting is tomorrow",
+          tag: `meeting-1d-${meetingDate}`
+        });
+      }
+    }
+  }
+
+  async function fetchNextMeeting() {
+    loadLocalNextMeeting();
+    try {
+      const { data, error } = await sb.from('family_meeting_schedule').select('*').eq('id', 'next_meeting').maybeSingle();
+      if (!error && data) {
+        nextMeetingSchedule = {
+          meeting_date: typeof data.meeting_date === 'string' ? data.meeting_date : '',
+          locked: !!data.locked,
+          voted_user_ids: Array.isArray(data.voted_user_ids) ? data.voted_user_ids : []
+        };
+        saveLocalNextMeeting();
+      }
+    } catch (_) {}
+    renderNextMeeting();
+    checkAndSendMeetingReminders();
+  }
+
+  function renderNextMeeting() {
+    const input = document.getElementById('next-meeting-date');
+    const votesEl = document.getElementById('next-meeting-votes');
+    const btn = document.getElementById('next-meeting-btn');
+    if (!input || !votesEl || !btn) return;
+
+    const requiredVotes = Math.max(4, profiles.length || 4);
+    const votes = Array.isArray(nextMeetingSchedule.voted_user_ids) ? nextMeetingSchedule.voted_user_ids : [];
+    const hasVoted = currentUser ? votes.includes(currentUser.id) : false;
+    const isLocked = !!nextMeetingSchedule.locked;
+
+    input.value = nextMeetingSchedule.meeting_date || '';
+    input.disabled = isLocked;
+
+    votesEl.textContent = isLocked
+      ? `Locked • ${votes.length}/${requiredVotes} voted to unlock`
+      : `Unlocked • ${votes.length}/${requiredVotes} voted to lock`;
+
+    btn.textContent = isLocked ? '🔓' : '🔒';
+    btn.classList.toggle('voted', hasVoted);
+    btn.title = isLocked
+      ? (hasVoted ? `You voted to unlock (${votes.length}/${requiredVotes}).` : `Click to vote to unlock date (${votes.length}/${requiredVotes}).`)
+      : (hasVoted ? `You voted to lock (${votes.length}/${requiredVotes}).` : `Click to vote to lock in date (${votes.length}/${requiredVotes}).`);
+  }
+
+  async function updateNextMeetingDate(nextDate) {
+    if (!currentUser || nextMeetingSchedule.locked) return;
+    nextMeetingSchedule = {
+      ...nextMeetingSchedule,
+      meeting_date: nextDate || '',
+      voted_user_ids: []
+    };
+    saveLocalNextMeeting();
+    renderNextMeeting();
+    checkAndSendMeetingReminders();
+
+    try {
+      await sb.from('family_meeting_schedule').upsert({
+        id: 'next_meeting',
+        meeting_date: nextMeetingSchedule.meeting_date,
+        locked: false,
+        voted_user_ids: [],
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+    } catch (_) {}
+  }
+
+  async function voteToggleMeetingLock() {
+    if (!currentUser) return;
+    if (!nextMeetingSchedule.locked && !nextMeetingSchedule.meeting_date) {
+      return showErrorModal("Pick a date for the next meeting before locking it in.", "~ DATE REQUIRED ~");
+    }
+    await fetchNextMeeting();
+
+    const votes = new Set(Array.isArray(nextMeetingSchedule.voted_user_ids) ? nextMeetingSchedule.voted_user_ids : []);
+    votes.add(currentUser.id);
+
+    const requiredVotes = Math.max(4, profiles.length || 4);
+    let nextLocked = !!nextMeetingSchedule.locked;
+    let nextVotes = Array.from(votes);
+
+    if (nextVotes.length >= requiredVotes) {
+      nextLocked = !nextLocked;
+      nextVotes = [];
+    }
+
+    nextMeetingSchedule = {
+      ...nextMeetingSchedule,
+      locked: nextLocked,
+      voted_user_ids: nextVotes
+    };
+    saveLocalNextMeeting();
+    renderNextMeeting();
+    checkAndSendMeetingReminders();
+
+    try {
+      await sb.from('family_meeting_schedule').upsert({
+        id: 'next_meeting',
+        meeting_date: nextMeetingSchedule.meeting_date,
+        locked: nextLocked,
+        voted_user_ids: nextVotes,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+    } catch (_) {}
+  }
+
   function loadLocalMeetingRoles() {
     try {
       const raw = localStorage.getItem('kagwe_shared_meeting_roles');
@@ -880,11 +1050,12 @@
   async function openGoalsModal() {
     editingGoalId = null;
     document.getElementById('goals-modal-title').textContent = `~ ${getMonthNameFromKey(getNairobiDate().slice(0, 7))} GOALS ~`;
+    renderNextMeeting();
     renderMeetingRoles();
     renderMonthlyGoals();
     document.getElementById('goals-modal-backdrop').classList.remove('hidden');
     document.getElementById('new-goal-input').focus();
-    await fetchMeetingRoles();
+    await Promise.all([fetchNextMeeting(), fetchMeetingRoles()]);
   }
 
   function closeGoalsModal() {
@@ -1078,7 +1249,7 @@
     await checkToday();
     await loadScoreboard();
     await loadPaymentsAndHistory();
-    await fetchMeetingRoles();
+    await Promise.all([fetchNextMeeting(), fetchMeetingRoles()]);
   }
 
   function populateRecipientSelect() {
