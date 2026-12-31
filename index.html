@@ -441,11 +441,31 @@
     { quote: "consistency is how ordinary days turn into results.", author: "unknown" }
   ];
 
+  const PORTRAYED_MONTHLY_POINTS = {
+    '2025-09': { Shiro: 5,  Dad: 5,  Mum: 5,  Njoki: 0 },
+    '2025-10': { Shiro: 5,  Dad: 5,  Mum: 5,  Njoki: 0 },
+    '2025-11': { Shiro: 40, Dad: 60, Mum: 10, Njoki: 0 },
+    '2025-12': { Shiro: 5,  Dad: 15, Mum: 10, Njoki: 0 },
+    '2026-01': { Shiro: 35, Dad: 10, Mum: 15, Njoki: 15 },
+    '2026-02': { Shiro: 0,  Dad: 0,  Mum: 0,  Njoki: 0 },
+    '2026-03': { Shiro: 0,  Dad: 0,  Mum: 0,  Njoki: 0 },
+    '2026-04': { Shiro: 0,  Dad: 0,  Mum: 0,  Njoki: 0 },
+    '2026-05': { Shiro: 5,  Dad: 20, Mum: 0,  Njoki: 0 },
+    '2026-06': { Shiro: 5,  Dad: 20, Mum: 10, Njoki: 5 },
+    '2026-07': { Shiro: 5,  Dad: 10, Mum: 5,  Njoki: 10 },
+    '2026-08': { Shiro: 25, Dad: 15, Mum: 15, Njoki: 20 },
+    '2026-09': { Shiro: 35, Dad: 30, Mum: 25, Njoki: 5 }
+  };
+
   function runOneTimeLaunchReset() {
-    const marker = 'kagwe_launch_reset_2026_v1';
+    const marker = 'kagwe_launch_reset_2026_v2';
     if (localStorage.getItem(marker)) return;
     Object.keys(localStorage)
-      .filter(k => k.startsWith('kagwe_month_snapshot_') || k === 'kagwe_mpesa_offsets_global')
+      .filter(k =>
+        k.startsWith('kagwe_month_snapshot_') ||
+        k === 'kagwe_mpesa_offsets_global' ||
+        k.startsWith('kagwe_goals_')
+      )
       .forEach(k => localStorage.removeItem(k));
     localStorage.setItem(marker, '1');
   }
@@ -1196,10 +1216,10 @@
     }
 
     const monthStart = getStartOfMonthNairobi();
-    const [{ data: allYearLogs }, { data: monthLogs }] = await Promise.all([
-      sb.from('workout_logs').select('user_id, points, log_date').order('log_date', { ascending: true }),
-      sb.from('workout_logs').select('user_id, points, log_date').gte('log_date', monthStart).order('log_date', { ascending: true })
-    ]);
+    const { data: monthLogs } = await sb.from('workout_logs')
+      .select('user_id, points, log_date')
+      .gte('log_date', monthStart)
+      .order('log_date', { ascending: true });
 
     const monthTotals = {};
     profiles.forEach(p => monthTotals[p.id] = 0);
@@ -1217,7 +1237,7 @@
       })
       .join('');
 
-    renderYearlyChart(allYearLogs || []);
+    renderYearlyChart();
   }
 
   function renderWeeklyChart(sortedProfiles) {
@@ -1247,18 +1267,11 @@
     });
   }
 
-  function renderYearlyChart(logs) {
+  function renderYearlyChart() {
     const palette = getChartPalette();
     const currentYear = parseInt(getNairobiDate().slice(0, 4), 10);
-    let minYear = Math.min(currentYear, 2025);
-    let maxYear = Math.max(currentYear, 2025);
-    (logs || []).forEach(l => {
-      const y = parseInt((l.log_date || '').slice(0, 4), 10);
-      if (!Number.isNaN(y)) {
-        if (y < minYear) minYear = y;
-        if (y > maxYear) maxYear = y;
-      }
-    });
+    const minYear = Math.min(currentYear, 2025);
+    const maxYear = Math.max(currentYear, 2026);
 
     const labels = [];
     const monthKeys = [];
@@ -1272,32 +1285,29 @@
       yearsMeta.push({ year: y, startIndex, endIndex: labels.length - 1 });
     }
 
-    const monthIndexMap = Object.fromEntries(monthKeys.map((k, i) => [k, i]));
     const inner = document.getElementById('yearly-chart-inner');
     const scrollWrap = document.getElementById('yearly-chart-wrap');
     const legendEl = document.getElementById('yearly-legend');
     if (inner) inner.style.width = `${Math.max(labels.length * 56, 640)}px`;
 
-    let maxCumulativeVal = 10;
     const datasets = profiles.map((p, idx) => {
-      const monthlyTotals = Array(labels.length).fill(0);
-      (logs || []).filter(l => l.user_id === p.id).forEach(l => {
-        const mIdx = monthIndexMap[(l.log_date || '').slice(0, 7)];
-        if (mIdx !== undefined) monthlyTotals[mIdx] += l.points;
-      });
-      let runningTotal = 0;
-      const cumulative = monthlyTotals.map(pts => {
-        runningTotal += pts;
-        if (runningTotal > maxCumulativeVal) maxCumulativeVal = runningTotal;
-        return runningTotal;
-      });
-      const color = (p.display_name || '').trim().toLowerCase() === 'mum' ? '#6B7280' : LINE_COLORS[idx % LINE_COLORS.length];
-      return { label: p.display_name, data: cumulative, borderColor: color, backgroundColor: color, tension: 0.2, fill: false };
+      const name = (p.display_name || '').trim();
+      const series = monthKeys.map(mk => PORTRAYED_MONTHLY_POINTS[mk]?.[name] ?? 0);
+      const color = name.toLowerCase() === 'mum' ? '#6B7280' : LINE_COLORS[idx % LINE_COLORS.length];
+      return {
+        label: p.display_name,
+        data: series,
+        borderColor: color,
+        backgroundColor: color,
+        tension: 0.35,
+        pointRadius: 3,
+        fill: false
+      };
     });
 
-    const yMax = Math.ceil(maxCumulativeVal / 5) * 5;
-    const yStep = yMax <= 60 ? 5 : Math.ceil(yMax / 12 / 5) * 5;
-    const yAxisMinWidth = yMax >= 1000 ? 64 : yMax >= 100 ? 54 : 44;
+    const yMax = 70;
+    const yStep = 5;
+    const yAxisMinWidth = 44;
 
     if (legendEl) {
       legendEl.innerHTML = datasets.map(ds => `
@@ -1320,24 +1330,12 @@
         layout: { padding: { top: 28, right: 2, bottom: 0, left: 2 } },
         plugins: { legend: { display: false }, tooltip: { enabled: false } },
         scales: {
-          x: {
-            offset: true,
-            ticks: { color: 'transparent', maxRotation: 0, autoSkip: false },
-            grid: { display: false },
-            border: { color: 'transparent' }
-          },
+          x: { offset: true, ticks: { color: 'transparent', maxRotation: 0, autoSkip: false }, grid: { display: false }, border: { color: 'transparent' } },
           y: {
             min: 0,
             max: yMax,
-            afterFit(scale) {
-              scale.width = Math.max(scale.width, yAxisMinWidth);
-            },
-            ticks: {
-              color: palette.tick,
-              stepSize: yStep,
-              padding: 6,
-              font: { size: 11, weight: '600' }
-            },
+            afterFit(scale) { scale.width = Math.max(scale.width, yAxisMinWidth); },
+            ticks: { color: palette.tick, stepSize: yStep, padding: 6, font: { size: 11, weight: '600' } },
             grid: { display: true, color: palette.grid },
             border: { color: 'transparent' }
           }
@@ -1392,16 +1390,20 @@
   }
 
   function computeMonthRawObligations(monthKey, pointsByUser) {
-    const ranked = profiles.map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 })).sort((a, b) => b.pts - a.pts);
-    const firstPlaceId = ranked[0]?.id || null;
     const rawOwed = {};
     profiles.forEach(p => { rawOwed[p.id] = {}; });
-    if (!firstPlaceId) return rawOwed;
 
-    profiles.forEach(p => {
-      if (p.id === firstPlaceId) return;
-      rawOwed[p.id][firstPlaceId] = (pointsByUser[p.id] || 0) < 20 ? 100 : 50;
-    });
+    const monthLogs = allLogs.filter(l => (l.log_date || '').startsWith(monthKey));
+    if (monthLogs.length > 0) {
+      const ranked = profiles.map(p => ({ id: p.id, pts: pointsByUser[p.id] || 0 })).sort((a, b) => b.pts - a.pts);
+      const firstPlaceId = ranked[0]?.id || null;
+      if (firstPlaceId) {
+        profiles.forEach(p => {
+          if (p.id === firstPlaceId) return;
+          rawOwed[p.id][firstPlaceId] = (pointsByUser[p.id] || 0) < 20 ? 100 : 50;
+        });
+      }
+    }
 
     allPayments.forEach(pay => {
       if (!pay.is_paid && (pay.period_label || '').includes(monthKey) && pay.from_user_id && pay.to_user_id) {
@@ -1432,16 +1434,7 @@
   }
 
   function getAllMonthKeys() {
-    const keys = new Set([getLedgerMonthKey()]);
-    allLogs.forEach(l => {
-      const mk = (l.log_date || '').slice(0, 7);
-      if (/^\d{4}-\d{2}$/.test(mk)) keys.add(mk);
-    });
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i) || '';
-      if (k.startsWith('kagwe_month_snapshot_')) keys.add(k.replace('kagwe_month_snapshot_', ''));
-    }
-    return Array.from(keys).sort();
+    return [getLedgerMonthKey()];
   }
 
   function getCombinedMpesaOffsets() {
