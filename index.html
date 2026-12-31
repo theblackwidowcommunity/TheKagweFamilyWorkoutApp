@@ -1,7 +1,7 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" /> 
+  <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>The Kagwe's Workout App</title>
   <link rel="manifest" href="./manifest.json" />
@@ -471,7 +471,7 @@
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return;
       await sb.functions.invoke('send-push', {
-        body: { title, body, tag, actor_id: currentUser?.id || null }
+        body: { title, body, tag }
       });
     } catch (_) {}
   }
@@ -777,8 +777,8 @@
     if (becameCompleted) {
       triggerModalCelebration();
       notifyFamily({
-        title: "Goal Completed ✓",
-        body: `${getActorName()} ticked off: "${goalText}"`,
+        title: "Goal Accomplished!",
+        body: `${getActorName()} just accomplished a goal, congratulate them`,
         tag: "goal-completed"
       });
     }
@@ -822,7 +822,7 @@
     renderMonthlyGoals();
     notifyFamily({
       title: "New Family Meeting Goal",
-      body: `${getActorName()} added: "${text}"`,
+      body: `${getActorName()} has just added a goal to the app`,
       tag: "goal-added"
     });
   }
@@ -1028,8 +1028,8 @@
     document.getElementById('video-url').value = '';
     await loadData();
     notifyFamily({
-      title: "Workout Logged (+5 pts)",
-      body: `${getActorName()} posted today's workout video.`,
+      title: "New Video Logged",
+      body: `${getActorName()} has just added a video to the app`,
       tag: "workout-logged"
     });
   }
@@ -1478,8 +1478,8 @@
     document.getElementById('mpesa-standalone-msg').value = '';
     await loadPaymentsAndHistory();
     notifyFamily({
-      title: "M-Pesa Proof Saved",
-      body: `${getActorName()} logged a $${selectedAmount} payment proof to ${recipientName}.`,
+      title: "New Payment Proof",
+      body: `${getActorName()} has just added a payment to the app`,
       tag: "payment-saved"
     });
   }
