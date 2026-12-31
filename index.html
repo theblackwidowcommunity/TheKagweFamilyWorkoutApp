@@ -1134,9 +1134,7 @@
   }
 
   function getMonthlyPointsClass(rankIndex, pts) {
-    if (pts >= 20) return 'pts-green';
-    if (pts <= 0) return 'pts-red';
-    return 'pts-yellow';
+    return pts >= 20 ? 'pts-green' : 'pts-red';
   }
 
   async function loadScoreboard() {
